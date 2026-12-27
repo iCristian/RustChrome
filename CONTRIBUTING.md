@@ -29,6 +29,16 @@ cargo build --release -p rustchrome-win
 .\target\release\rustchrome.exe
 ```
 
+**macOS** (experimental AppKit + WKWebView shell):
+
+```bash
+cargo build --release -p rustchrome-macos
+./target/release/rustchrome-macos
+```
+
+Requires Rust and the Xcode command-line tools. See
+[`docs/MACOS.md`](docs/MACOS.md) for architecture, validation and limitations.
+
 ## Layout
 
 | Path | What it is |
@@ -36,6 +46,7 @@ cargo build --release -p rustchrome-win
 | `src/main.rs` | the Linux shell: GTK3 window, tabs, menus, dialogs |
 | `crates/rc-core` | everything platform-neutral: omnibox rules, prefs, stores, privacy payloads, bookmarks, session, tab search, site rules. **No GUI dependencies.** |
 | `crates/rc-windows` | the Windows shell: Win32 window, WebView2 controllers, downloads, HTML chrome |
+| `crates/rc-macos` | experimental macOS shell in Rust using AppKit and WKWebView |
 | `scripts/` | the privacy checker and the measurement harnesses |
 | `docs/` | architecture, security review, privacy, performance, QA, release process |
 

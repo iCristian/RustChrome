@@ -6,11 +6,11 @@
 //! rewriting `prefs.json` with only the keys it happened to know about.
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::{data_dir, SEARCH_ENGINES};
 
-fn write_atomic(path: &PathBuf, bytes: &[u8]) -> std::io::Result<()> {
+fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, bytes)?;
     std::fs::rename(&tmp, path)
@@ -223,15 +223,22 @@ pub fn bookmarks_path() -> PathBuf {
 }
 
 pub fn load_bookmarks() -> Vec<Bookmark> {
-    std::fs::read_to_string(bookmarks_path())
-        .ok()
-        .and_then(|s| serde_json::from_str::<Vec<Bookmark>>(&s).ok())
-        .unwrap_or_default()
+    load_bookmarks_from(&bookmarks_path()).unwrap_or_default()
+}
+
+pub fn load_bookmarks_from(path: &Path) -> std::io::Result<Vec<Bookmark>> {
+    let data = std::fs::read_to_string(path)?;
+    serde_json::from_str(&data)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
 }
 
 pub fn save_bookmarks(items: &[Bookmark]) -> std::io::Result<()> {
+    save_bookmarks_to(&bookmarks_path(), items)
+}
+
+pub fn save_bookmarks_to(path: &Path, items: &[Bookmark]) -> std::io::Result<()> {
     let s = serde_json::to_string_pretty(items)?;
-    write_atomic(&bookmarks_path(), s.as_bytes())
+    write_atomic(path, s.as_bytes())
 }
 
 // ---------------------------------------------------------------- userscripts

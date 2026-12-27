@@ -106,7 +106,8 @@ protocol policy that exists on Windows but not on Linux.
 ## Later, if it survives
 
 * Additional Linux packaging: Flatpak, AppImage (no `.deb`/`.rpm`).
-* macOS (WKWebView) — a fourth shell against the same core.
+* Expand the experimental macOS WKWebView shell to cover the existing shells'
+  features and privacy protections.
 * Android — a different browser, not a port.
 * Optional Tor transport via Arti. Optional, off by default, and never described
   as anonymity.

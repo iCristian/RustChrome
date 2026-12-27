@@ -3,11 +3,19 @@
 Summary of [`docs/PRIVACY.md`](https://github.com/RustChrome/RustChrome/blob/development/docs/PRIVACY.md),
 which is the canonical document.
 
+The claims below describe Linux and Windows, not the experimental macOS shell.
+macOS normal tabs use persistent WebKit storage and save visited titles and full
+URLs, including query strings, to a history file. Private tabs use separate
+nonpersistent stores and do not record history. History is not cleared
+automatically; the History menu provides a confirmed clear action. macOS does
+not yet implement the privacy scripts or ad/tracker blocking. Downloads from
+private tabs remain on disk at the chosen destination.
+
 ## What the browser does
 
 * **Private Session by default** — the web data store is cleared on exit; on Linux
   the WebKit context is ephemeral, so there is nothing to clear.
-* **No history database**, no telemetry, no crash pings, no update checks, no
+* **No history database on Linux and Windows**, no telemetry, no crash pings, no update checks, no
   accounts, no sync.
 * **Per-session canvas noise** — stable while the session lasts, different on every
   launch. It cannot follow you across launches, and it does not make a page's own

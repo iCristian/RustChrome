@@ -39,6 +39,10 @@ yours: pages render with the platform engine, everything else is written here in
 
 ### What you get
 
+The features and privacy protections in this section and the next describe the
+Linux and Windows shells. The experimental macOS shell has a smaller feature set
+and does not implement those privacy protections; see its build notes below.
+
 | | |
 |---|---|
 | **Chrome‑grade muscle memory** | Tab strip with rounded active tabs, "+" where you expect it, pill omnibox, star, profile bubble, ⋮ menu. |
@@ -76,7 +80,8 @@ exits. Switch to a Standard Session in Settings if you want to stay signed in. N
 clean slate mid‑session? **⋮ → New identity** wipes everything, rotates the canvas salt
 and hands you a single fresh tab.
 
-**No history file. None.** There is no history database to leak, subpoena or sync.
+**Linux and Windows: no history file.** The experimental macOS shell does record
+history locally, as described in its installation notes below.
 
 **Zero telemetry.** No analytics, no crash pings, no update checks, no "anonymous usage
 statistics". The only connections made are the pages you ask for.
@@ -118,6 +123,36 @@ cd rustchrome-0.3.0-x86_64-linux
 
 Requires GTK3 and WebKitGTK 4.1 (`gtk3`, `webkit2gtk-4.1`).
 
+**macOS (experimental).** With Rust and the Xcode command-line tools installed,
+build and package `RustChrome.app` using the Rust packager in
+[Building](docs/wiki/Building.md#macos-experimental-wkwebview-shell). The app
+is not Developer ID signed or notarized; Gatekeeper may block it. This WKWebView shell supports native
+tabs, bookmarks, history, an address/search field, back, forward, reload and
+downloads on macOS 11.3 or later. Each download requires a destination chosen
+in the save dialog, never overwrites an existing file, and is not opened automatically.
+The Downloads menu shows session progress and lets you cancel active transfers;
+pause and resume are not available. Downloads made in private tabs are still saved
+to the chosen location, but their names are hidden in the menu.
+The macOS window uses a native unified toolbar and tab strip, with a visible
+normal/private mode indicator; toolbar controls may move to the overflow menu
+in narrow windows. Tabs have individual close buttons and scroll horizontally.
+The resource panel shows CPU and resident memory for the main browser process
+only, excluding separate WebKit processes; GPU attribution is unavailable.
+Normal tabs persist WebKit data and record visited page titles and full URLs
+(including query strings) on disk in
+`~/.local/share/rustchrome/macos-history.jsonl` (or under `$XDG_DATA_HOME`).
+Private tabs use separate, nonpersistent WebKit stores and do not record history;
+each private tab has its own isolated store. History is not cleared automatically.
+Use **History → Clear History...** to erase it after confirmation; this does not
+clear cookies. Bookmarks use the shared
+`bookmarks.json` file in the same directory. It does **not** yet implement the
+privacy scripts or ad/tracker blocking described above; do not assume the
+Linux/Windows privacy guarantees apply. No signed or notarized app is provided.
+Use Cmd+T/W to open/close tabs, Cmd+Shift+P/N to switch tabs, Cmd+L for the
+address field, Cmd+Shift+B/F for back/forward, Cmd+R to reload, Cmd+Shift+I for
+a private tab and Cmd+D to bookmark the current page. Open saved pages from the
+Bookmarks and History menus in normal tabs; these menus are unavailable in private tabs.
+
 What the protections actually do, and claim-by-claim verification status:
 [`docs/PRIVACY.md`](docs/PRIVACY.md). Known bugs and what is untested:
 [`docs/QA.md`](docs/QA.md). How the code is organised:
@@ -153,7 +188,7 @@ cargo build --release
 
 | Document | What it answers |
 | --- | --- |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | how the two shells and the shared core fit together, and why |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | how the shells and the shared core fit together, and why |
 | [`docs/PRIVACY.md`](docs/PRIVACY.md) | every privacy claim with its verification status: verified, partial, or not implemented |
 | [`docs/QA.md`](docs/QA.md) | what is tested, what is not, and the known bugs |
 | [`docs/SECURITY-REVIEW.md`](docs/SECURITY-REVIEW.md) | threat model, what the browser controls, what is still weak |
@@ -162,12 +197,13 @@ cargo build --release
 | [`docs/WINDOWS.md`](docs/WINDOWS.md) | Windows requirements and limitations |
 
 Supported today: **Linux x86_64** (GTK3 + WebKitGTK 4.1), **Windows 10/11 x86_64**
-and **Windows 11 ARM64** (Win32 + WebView2). macOS and Android are not supported;
-see `ROADMAP.md`.
+and **Windows 11 ARM64** (Win32 + WebView2). The macOS shell is experimental
+and has the limitations above; Android is not supported.
 
 ### Under the hood
 
-- **Rust**, GTK3, WebKitGTK — two native shells plus a shared `rc-core`, no UI framework.
+- **Rust**, GTK3, WebKitGTK, Win32/WebView2 and experimental macOS/WKWebView
+  shells share `rc-core`.
 - **Fast where it counts:** ~1.9 s cold start on CI, ~0.4% idle CPU, ~474 MB summed
   process-tree memory with a page open (see [`docs/QA.md`](docs/QA.md) for how these
   numbers were measured and their caveats). The idle number came from killing

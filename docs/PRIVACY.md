@@ -3,6 +3,16 @@
 This document describes what the two shells actually do, and how it was measured.
 It is deliberately conservative: it lists the gaps next to the wins.
 
+The experimental macOS shell is not covered by the claims or probe results below.
+Normal tabs use WebKit's persistent data store and save visited page titles and
+full URLs (including query strings) to `macos-history.jsonl` under the RustChrome
+data directory. Private tabs use separate nonpersistent WebKit stores and do not
+record history; files downloaded from private tabs remain at the selected location.
+The session-only Downloads menu hides private download filenames.
+History persists until cleared using the History menu; clearing it
+does not clear cookies or bookmarks. macOS does not yet implement the shared
+privacy scripts or ad/tracker blocking; private mode does not provide anonymity.
+
 RustChrome is **not** an anonymity tool and not a Tor Browser. It is a small
 browser with a privacy-first configuration, a scripted hardening layer, and a
 test harness that measures what a page can see.
@@ -109,7 +119,7 @@ means the project does not claim it at all.
 | Claim | Implementation | Status |
 | --- | --- | --- |
 | No telemetry, no analytics, no crash pings | there is no code that sends anything except the pages you open | **Verified by construction** — no HTTP client exists outside the engine |
-| No history database | no history module or file exists | **Verified by absence** |
+| No history database (Linux and Windows) | these shells do not write a history file | **Verified by absence** |
 | Private Session by default | ephemeral `WebKitContext` on Linux; InPrivate tabs plus `ClearBrowsingDataAll` on Windows | **Partial** — enforced by configuration, and the probe cannot read storage APIs on its opaque origin, so it reports `skip` |
 | Canvas noise is per-session | seeded shim, salt rotated on every launch | **Verified** — probe: stable within a session, different across sessions |
 | User agent matches the engine | UA derived from the runtime version, never a hard-coded foreign browser | **Verified** — probe asserts engine consistency |

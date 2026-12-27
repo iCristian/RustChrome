@@ -3,7 +3,7 @@
 # stays the workspace root package, so `cargo build --release` here still
 # produces target/release/rustchrome exactly as before — the Linux release path
 # is unchanged.
-members = ["crates/rc-core", "crates/rc-windows"]
+members = ["crates/rc-core", "crates/rc-windows", "crates/rc-macos"]
 resolver = "2"
 
 [package]

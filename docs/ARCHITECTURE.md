@@ -1,6 +1,6 @@
 # Architecture
 
-Two browser shells over one shared core. The point of the split is that browser
+Browser shells over one shared core. The point of the split is that browser
 behaviour is written and tested once, and each platform only has to render it.
 
 ```
@@ -14,7 +14,17 @@ behaviour is written and tested once, and each platform only has to render it.
         └───────────────────────┘      └────────────────────────┘
 ```
 
-## Why two shells instead of one abstraction
+An experimental Rust macOS shell in `crates/rc-macos` uses AppKit and
+WKWebView. It shares omnibox parsing and preferences but does not yet implement
+the feature set or privacy protections of the other shells. Its native tab view
+owns one WKWebView per tab. Normal tabs share WebKit's persistent default data
+store; each private tab uses its own nonpersistent store. The macOS shell writes
+bookmarks to the shared bookmark store and keeps normal-tab visited URLs and
+titles in a separate persistent `macos-history.jsonl` file.
+See [MACOS.md](MACOS.md) for the module map, native ownership, tests and
+platform-specific gaps.
+
+## Why separate shells instead of one abstraction
 
 A `Browser` trait covering both GTK and Win32 ends up with the lowest common
 denominator of both widget toolkits and a pile of `#[cfg]` inside it. The GTK
@@ -32,6 +42,7 @@ the dashboard — already lives in `rc-core` and is tested there.
 | `themes.rs` | curated themes and the shared semantic palette; both shells render it in their own substrate |
 | `dashboard.rs` | the one renderer for the privacy dashboard |
 | `crates/rc-windows/src/main.rs` | process entry, DPI awareness, single-instance mutex |
+| `crates/rc-macos/src/macos.rs` | experimental native window and WKWebView |
 | `window.rs` | Win32 window, work-area clamping, DWM frame theming |
 | `titlebar.rs` | tabs in the title bar: frame removal, native caption buttons, Snap Layouts |
 | `webview.rs` | WebView2 environment/controller lifecycle and failure reporting |
@@ -68,16 +79,17 @@ success.
 | `userscripts/` | `.js` files injected at document start |
 | `ui/chrome.html` | the browser UI, written from the binary at startup |
 
-Every write goes through `write_atomic` (temp file + rename). A corrupt file
-falls back to defaults rather than stopping the browser.
+Shared JSON store writes use `write_atomic` (temp file + rename). The macOS
+history file instead uses locked JSON-lines appends and explicit error reporting;
+its bookmark path also reports corrupt data rather than silently replacing it.
 
 ## Invariants worth knowing
 
 1. `prefs.json` has one writer. Two writers with different schemas is how the
    Linux shell used to erase a user's settings on a theme toggle.
-2. The privacy dashboard is rendered by `rc-core`, never re-implemented per shell,
-   so it cannot drift into two different sets of claims.
-3. The UI webview never navigates to anything but our own document; the content
-   webviews pass every navigation through `rc_core::is_allowed_navigation`.
+2. The Linux/Windows privacy dashboard is rendered by `rc-core`; the macOS shell
+   does not yet implement the same protections.
+3. The Windows UI webview stays on the application's own document; content
+   navigation is checked by platform policy. macOS uses `navigation::allowed`.
 4. Nothing in `rc-core` knows what a window is, which is why it is testable in CI
    without a display server.

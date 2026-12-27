@@ -70,6 +70,7 @@ Read those honestly:
   stylesheet parse, interactive harness, bookmark HTML escaping); most shell
   logic is still only covered by compilation.
 * **No macOS or Android runners.** Only Linux and Windows are tested.
+  Local macOS coverage and its limits are documented in [MACOS.md](MACOS.md).
 * **No accessibility testing.** Linux CI logs an AT-SPI warning because no
   accessibility bus exists on the runner; that is the extent of what is known
   about a11y.
@@ -154,7 +155,8 @@ Artifacts: `rustchrome-windows-arm64` (portable zip + SHA-256), `qa-windows-arm6
   has no request-level API, so Linux uses navigation policy decisions and an
   injected JS guard, which cannot stop every parser-loaded subresource.
 * No Tor integration and no claim of anonymity. IP address is untouched.
-* No macOS or Android target.
+* The experimental macOS target is not covered by the Linux/Windows QA and
+  privacy probes; Android has no target.
 * No PDF viewer beyond what the engine renders inline.
 * CI produces portable tarballs for Linux x86_64 and ARM64; no `.deb`, `.rpm`,
   Flatpak or AppImage is produced.

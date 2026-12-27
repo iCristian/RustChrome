@@ -2,8 +2,9 @@
 
 RustChrome is a small, privacy-first desktop browser written in Rust. It uses the
 engine your system already has instead of shipping one: **GTK3 + WebKitGTK 4.1** on
-Linux, **Win32 + WebView2** on Windows. MIT licensed, no telemetry, no accounts, no
-sync server, no history database.
+Linux, **Win32 + WebView2** on Windows. An experimental macOS WKWebView shell is
+available from source. The project is MIT licensed, with no telemetry, accounts or
+sync server. Linux and Windows do not save browsing history; macOS does.
 
 **Current release: 0.3.0** — [download](https://github.com/RustChrome/RustChrome/releases/latest).
 Full release. Known limitations are still listed in [Known Issues](Known-Issues).
@@ -32,5 +33,6 @@ front door; if the two ever disagree, the repository is right.
 ## What it is not
 
 Not Tor. It does not hide your IP address. There is no ad blocker, no password
-manager, no extension store, no macOS or Android build. Saying that up front saves
+manager, no extension store, no Android build. The macOS shell is experimental and
+does not yet have feature or privacy parity. Saying that up front saves
 everyone an issue report.
