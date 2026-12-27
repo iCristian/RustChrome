@@ -56,7 +56,7 @@ the dashboard — already lives in `rc-core` and is tested there.
 | `pages.rs` | new-tab and error pages |
 | `assets/chrome.html` | the tab strip, toolbar, menus and panels as HTML/CSS |
 | `crates/rc-macos/src/macos.rs` | macOS controller: tabs, navigation, downloads, WebKit callbacks |
-| `macos/tab_strip.rs`, `chrome.rs`, `settings.rs`, `glass.rs`, `dialogs.rs` | macOS tabs; toolbar and menus; settings panel; materials; page dialogs |
+| `macos/tab_strip.rs`, `chrome.rs`, `settings.rs`, `glass.rs`, `hover.rs`, `dialogs.rs` | macOS tabs; toolbar and menus; settings panel; materials; button highlights; page dialogs |
 | `macos/privacy.rs`, `passwords.rs`, `keychain.rs`, `favicons.rs` | macOS blocking and site data; password rules; Keychain access; site icons |
 | `macos/profiles.rs`, `macos/cache.rs` | macOS profiles, one process each; the size of their caches |
 | `macos/updates.rs` | macOS updates: asking, checking the signature, replacing the app |

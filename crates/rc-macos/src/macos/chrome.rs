@@ -92,8 +92,8 @@ pub unsafe fn set_symbol(button: id, symbol: &str, label: &str) {
     set_label(button, label);
 }
 
-unsafe fn plain_button(frame: NSRect, target: id, action: Sel) -> id {
-    let button: id = msg_send![class!(NSButton), alloc];
+unsafe fn plain_button(class: &Class, frame: NSRect, target: id, action: Sel) -> id {
+    let button: id = msg_send![class, alloc];
     let button: id = msg_send![button, initWithFrame: frame];
     let _: () = msg_send![button, setBordered: NO];
     let _: () = msg_send![button, setTarget: target];
@@ -101,6 +101,7 @@ unsafe fn plain_button(frame: NSRect, target: id, action: Sel) -> id {
     msg_send![button, autorelease]
 }
 
+/// A symbol, with a highlight under the pointer.
 pub unsafe fn symbol_button(
     frame: NSRect,
     symbol: &str,
@@ -108,30 +109,34 @@ pub unsafe fn symbol_button(
     target: id,
     action: Sel,
 ) -> id {
-    let button = plain_button(frame, target, action);
+    let button = plain_button(hover::button_class(), frame, target, action);
+    hover::enable(button);
     set_symbol(button, symbol, label);
     button
 }
 
 /// A borderless text button that shortens long titles with an ellipsis.
 pub unsafe fn text_button(frame: NSRect, title: &str, target: id, action: Sel) -> id {
-    let button = plain_button(frame, target, action);
+    let button = plain_button(class!(NSButton), frame, target, action);
+    set_title(button, title);
+    button
+}
+
+/// The same, with a highlight under the pointer.
+pub unsafe fn flat_button(frame: NSRect, title: &str, target: id, action: Sel) -> id {
+    let button = plain_button(hover::button_class(), frame, target, action);
+    hover::enable(button);
+    set_title(button, title);
+    button
+}
+
+unsafe fn set_title(button: id, title: &str) {
     let value = string(title);
     let _: () = msg_send![button, setTitle: value];
     let _: () = msg_send![value, release];
     let cell: id = msg_send![button, cell];
     let _: () = msg_send![cell, setLineBreakMode: 4usize];
     set_label(button, title);
-    button
-}
-
-/// Show a soft background under the pointer, as toolbar buttons do.
-pub unsafe fn hover_style(button: id) {
-    let _: () = msg_send![button, setBordered: YES];
-    let _: () = msg_send![button, setBezelStyle: 13usize]; // accessory bar
-    let _: () = msg_send![button, setShowsBorderOnlyWhileMouseInside: YES];
-    let colour: id = msg_send![class!(NSColor), labelColor];
-    let _: () = msg_send![button, setContentTintColor: colour];
 }
 
 /// Round ends, on systems that have them. Answers whether this one does.
@@ -323,16 +328,18 @@ unsafe fn place_toolbar(this: &Object, width: f64, private: bool) {
     }
     let key: id = *this.get_ivar("keyButton");
     let no_key: BOOL = msg_send![key, isHidden];
-    let inner = 24.0;
+    // The highlights share their centre with the round ends of the field.
+    let inner = hover::SIZE;
+    let edge = (OMNIBOX_HEIGHT - inner) / 2.0;
     let place = |name: &str, x: f64, width: f64, height: f64| {
         let view: id = *this.get_ivar(name);
         let y = (OMNIBOX_HEIGHT - height) / 2.0;
         let _: () = msg_send![view, setFrame: rect(x, y, width, height)];
     };
-    place("siteButton", 6.0, inner, inner);
-    place("bookmarkButton", room - inner - 6.0, inner, inner);
-    place("keyButton", room - 2.0 * inner - 8.0, inner, inner);
-    let end = room - inner - 10.0 - if no_key == YES { 0.0 } else { inner };
+    place("siteButton", edge, inner, inner);
+    place("bookmarkButton", room - inner - edge, inner, inner);
+    place("keyButton", room - 2.0 * inner - edge - 2.0, inner, inner);
+    let end = room - inner - 8.0 - if no_key == YES { 0.0 } else { inner + 2.0 };
     place("address", 36.0, (end - 36.0).max(0.0), 18.0);
 }
 
@@ -355,7 +362,7 @@ pub unsafe fn refresh_favourites(this: &Object) {
     favicons::prune(&hosts);
     let mut x = 8.0;
     for bookmark in bookmarks.iter().take(40) {
-        let button = text_button(
+        let button = flat_button(
             rect(x, 4.0, FAVOURITE_MAX_WIDTH, 24.0),
             &bookmark.title,
             this as *const Object as id,
@@ -363,12 +370,11 @@ pub unsafe fn refresh_favourites(this: &Object) {
         );
         let font: id = msg_send![class!(NSFont), systemFontOfSize: 12.0f64];
         let _: () = msg_send![button, setFont: font];
-        hover_style(button);
         let _: () = msg_send![button, setImage: favicons::for_bookmark(this, &bookmark.url)];
         let _: () = msg_send![button, setImagePosition: 2usize]; // left of the title
         let _: () = msg_send![button, setImageHugsTitle: YES];
         let fitted: NSSize = msg_send![button, fittingSize];
-        let width = (fitted.width + 6.0).min(FAVOURITE_MAX_WIDTH);
+        let width = (fitted.width + 20.0).min(FAVOURITE_MAX_WIDTH);
         let _: () = msg_send![button, setFrameSize: NSSize::new(width, 24.0)];
         let url = string(&bookmark.url);
         let _: () = msg_send![button, setToolTip: url];
@@ -701,16 +707,15 @@ unsafe fn install_find_bar(content: id, controller: id) {
     let _: () = msg_send![bar, addSubview: result];
     for (x, symbol, ivar, action) in [
         (
-            292.0,
+            302.0,
             "chevron.up",
             "findPreviousButton",
             sel!(findPrevious:),
         ),
-        (324.0, "chevron.down", "findNextButton", sel!(findNext:)),
-        (356.0, "xmark", "findCloseButton", sel!(closeFind:)),
+        (334.0, "chevron.down", "findNextButton", sel!(findNext:)),
+        (366.0, "xmark", "findCloseButton", sel!(closeFind:)),
     ] {
         let button = symbol_button(rect(x, 6.0, 28.0, 28.0), symbol, "", controller, action);
-        hover_style(button);
         let _: () = msg_send![bar, addSubview: button];
         (*controller).set_ivar(ivar, button);
     }
@@ -760,7 +765,6 @@ unsafe fn install_toolbar(content: id, controller: id, width: f64) {
         (pill, "bookmarkButton", "star", sel!(toggleBookmark:)),
     ] {
         let button = symbol_button(rect(0.0, 0.0, 32.0, 32.0), symbol, "", controller, action);
-        hover_style(button);
         let _: () = msg_send![parent, addSubview: button];
         (*controller).set_ivar(ivar, button);
     }

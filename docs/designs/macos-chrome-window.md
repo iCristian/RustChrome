@@ -161,7 +161,8 @@ Rust, with a helper app to sign and package.
 ## Buttons
 
 Our own buttons and menus use the system's capsule shape and glass where they exist, and the
-rounded style before that. For buttons on pages, see D23 in [DECISIONS.md](../../DECISIONS.md).
+rounded style before that. Small buttons share one highlight, a circle with the same centre as
+the round end of the glass around it. AppKit's own is a box that does not fit there. For buttons on pages, see D23 in [DECISIONS.md](../../DECISIONS.md).
 
 ## Alternatives
 

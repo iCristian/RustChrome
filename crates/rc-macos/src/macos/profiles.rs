@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use super::chrome::{
-    filled_box, hover_style, menu_item, rect, separator, symbol_button, text_button, text_label,
+    filled_box, flat_button, menu_item, rect, separator, symbol_button, text_button, text_label,
 };
 use super::*;
 use crate::profiles::{self as list, Claim, Profile, Registry, Start, COLOURS, FIRST};
@@ -688,9 +688,8 @@ unsafe fn card(this: id, page: id, frame: NSRect, name: &str, picture: id, actio
     for view in [image, label] {
         let _: () = msg_send![view, setAccessibilityElement: NO]; // the button says it
     }
-    let button = text_button(frame, name, this, action);
-    hover_style(button);
-    let _: () = msg_send![button, setBezelStyle: 6usize]; // any height
+    let button = flat_button(frame, name, this, action);
+    hover::set_corner(button, 12.0); // as the box behind it
     let empty = string("");
     let _: () = msg_send![button, setTitle: empty];
     let _: () = msg_send![empty, release];
@@ -750,7 +749,6 @@ unsafe fn fill_window(this: &Object) {
         );
         let label = say!("Options for {}", profile.name);
         let options = symbol_button(corner, "ellipsis", &label, manager, sel!(profileOptions:));
-        hover_style(options);
         set_id(options, &profile.id);
         let _: () = msg_send![page, addSubview: options];
     }

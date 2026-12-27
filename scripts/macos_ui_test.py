@@ -505,6 +505,7 @@ def main():
                         "RUSTCHROME_TEST_LANGUAGE": "es-CL",
                         "RUSTCHROME_UI_TEST_SNAPSHOT_SETTINGS": "640",
                     }
+                    hover = {"RUSTCHROME_UI_TEST_SNAPSHOT_HOVER": "1"}
                     scrolled = {"RUSTCHROME_UI_TEST_SNAPSHOT_SCROLLED": "1"}
                     # One at a time: windows that open together end up half drawn.
                     passed += [
@@ -512,6 +513,8 @@ def main():
                         snapshot("dark", "dark"),
                         snapshot("scrolled-light", "light", **scrolled),
                         snapshot("scrolled-dark", "dark", **scrolled),
+                        snapshot("hover-light", "light", **hover),
+                        snapshot("hover-dark", "dark", **hover),
                         snapshot("forms", "light", RUSTCHROME_UI_TEST_SNAPSHOT_FORMS="1"),
                         snapshot("private", "dark", **private),
                         snapshot("settings", "light", **settings),

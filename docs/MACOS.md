@@ -459,6 +459,7 @@ Everything is in `crates/rc-macos/src`.
 | `macos/settings.rs` | the settings panel, and the one function that changes a setting |
 | `macos/updates.rs`, `updates.rs` | asking, checking and installing; which release is newer and when to look |
 | `macos/glass.rs` | translucent materials |
+| `macos/hover.rs` | the highlight under the pointer, for every small button |
 | `language.rs`, `spanish.rs`, `macos/languages.rs` | the current language; the Spanish texts; telling macOS and WebKit |
 | `macos/privacy.rs` | content rules, fingerprint script, the style of plain buttons, site menu, clearing data |
 | `macos/passwords.rs`, `macos/keychain.rs` | saving and filling passwords; the Keychain |

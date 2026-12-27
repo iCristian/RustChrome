@@ -22,6 +22,7 @@ mod chrome;
 mod dialogs;
 mod favicons;
 mod glass;
+mod hover;
 mod keychain;
 mod languages;
 mod passwords;

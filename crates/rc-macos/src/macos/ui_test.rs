@@ -1279,11 +1279,31 @@ unsafe fn snapshot(controller: id, window: id, page: &str, path: &str) -> Result
     }
     let tabs: id = *this.get_ivar("tabs");
     let _: () = msg_send![tabs, selectTabViewItemAtIndex: 2isize];
+    if std::env::var_os("RUSTCHROME_UI_TEST_SNAPSHOT_HOVER").is_some() {
+        spin(2.0);
+        let content: id = msg_send![window, contentView];
+        let frame: id = msg_send![content, superview];
+        highlight_all(frame);
+        return capture(window, path);
+    }
     if std::env::var_os("RUSTCHROME_UI_TEST_SNAPSHOT_SETTINGS").is_none() {
         chrome::open_find(this, sel!(openFind:), nil);
     }
     spin(2.5);
     capture(window, path)
+}
+
+/// Show every button as if the pointer were over it.
+unsafe fn highlight_all(view: id) {
+    let is_button: BOOL = msg_send![view, isKindOfClass: super::hover::button_class()];
+    if is_button == YES {
+        let _: () = msg_send![view, mouseEntered: nil];
+    }
+    let children: id = msg_send![view, subviews];
+    let count: usize = msg_send![children, count];
+    for index in 0..count {
+        highlight_all(msg_send![children, objectAtIndex: index]);
+    }
 }
 
 unsafe fn capture(window: id, path: &str) -> Result<(), String> {

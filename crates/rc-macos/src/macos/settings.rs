@@ -660,7 +660,6 @@ pub unsafe fn install(content: id, controller: id) {
         controller,
         sel!(closeSettings:),
     );
-    chrome::hover_style(close);
     let scroll: id = msg_send![class!(NSScrollView), alloc];
     let scroll: id = msg_send![scroll, initWithFrame: rect(0.0, 0.0, SETTINGS_WIDTH, 356.0)];
     let _: () = msg_send![scroll, setHasVerticalScroller: YES];

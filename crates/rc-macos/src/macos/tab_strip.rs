@@ -509,7 +509,6 @@ pub unsafe fn install(content: id, controller: id, width: f64) {
         sel!(newTab:),
     );
     for button in [search, plus] {
-        chrome::hover_style(button);
         let _: () = msg_send![bar, addSubview: button];
     }
     (*controller).set_ivar("tabBar", bar);
