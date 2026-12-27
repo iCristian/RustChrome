@@ -835,8 +835,7 @@ unsafe fn build_window(manager: id) -> id {
         manager,
         sel!(openProfile:),
     );
-    let _: () = msg_send![guest, setBordered: YES];
-    let _: () = msg_send![guest, setBezelStyle: 1usize];
+    chrome::push_style(guest);
     set_id(guest, "");
     let _: () = msg_send![content, addSubview: guest];
     let label = string(tr("Show on startup"));

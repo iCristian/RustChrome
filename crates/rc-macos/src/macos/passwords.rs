@@ -207,8 +207,7 @@ unsafe fn show_offer(this: &Object, login: Login, password: String, known: bool)
     {
         let frame = rect(16.0 + 104.0 * index as f64, 14.0, 100.0, 28.0);
         let button = text_button(frame, label, controller, action);
-        let _: () = msg_send![button, setBordered: YES];
-        let _: () = msg_send![button, setBezelStyle: 1usize];
+        chrome::push_style(button);
         let _: () = msg_send![content, addSubview: button];
     }
     let sheet = glass::sheet(content, 16.0, true);

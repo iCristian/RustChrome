@@ -134,6 +134,26 @@ pub unsafe fn hover_style(button: id) {
     let _: () = msg_send![button, setContentTintColor: colour];
 }
 
+/// Round ends, on systems that have them. Answers whether this one does.
+pub unsafe fn capsule_shape(control: id) -> bool {
+    let known: BOOL = msg_send![control, respondsToSelector: sel!(setBorderShape:)];
+    if known == YES {
+        let _: () = msg_send![control, setBorderShape: 1isize];
+    }
+    known == YES
+}
+
+/// A push button with a title: a glass capsule since macOS 26, and the usual
+/// rounded button before that.
+pub unsafe fn push_style(button: id) {
+    let _: () = msg_send![button, setBordered: YES];
+    if capsule_shape(button) {
+        let _: () = msg_send![button, setBezelStyle: 16usize]; // glass
+    } else {
+        let _: () = msg_send![button, setBezelStyle: 1usize];
+    }
+}
+
 /// A filled rounded rectangle whose colour follows light and dark mode.
 pub unsafe fn filled_box(frame: NSRect, colour: id, radius: f64) -> id {
     let fill: id = msg_send![class!(NSBox), alloc];
@@ -1118,6 +1138,14 @@ unsafe fn install_menus(app: id, controller: id) {
         0,
         sel!(orderFrontStandardAboutPanel:),
         app,
+    );
+    menu_item(
+        menu,
+        tr("Check for Updates…"),
+        "",
+        0,
+        sel!(checkUpdates:),
+        controller,
     );
     separator(menu);
     menu_item(

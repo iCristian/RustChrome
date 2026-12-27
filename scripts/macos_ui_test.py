@@ -12,6 +12,8 @@ import argparse
 import http.server
 import json
 import os
+import platform
+import plistlib
 import shutil
 import struct
 import subprocess
@@ -62,6 +64,17 @@ LOGIN_PAGE = """<title>Sign in</title>
 pass.addEventListener('input', () => document.title = user.value + ' / ' + pass.value);
 </script>"""
 
+
+# Buttons that a page styles only in part, beside untouched ones.
+FORMS_PAGE = """<title>Forms</title><meta name="color-scheme" content="light dark">
+<style>body { font: 16px system-ui; padding: 20px } p { margin: 24px 0 }
+.designed { background: #b3261e; color: white; border: none; padding: 8px }</style>
+<p><button>Untouched</button> <input type="submit"> <select><option>Choice</select>
+<input type="checkbox" checked> <input type="radio" checked> <input value="Text">
+<p><button style="background: #ddd; color: black">Background</button>
+<button style="border: 1px solid gray">Border</button>
+<input type="submit" style="background: #1a56c4; color: white">
+<button class="designed">Designed square</button>"""
 
 # Reports the size that the page can lay itself out in.
 UNDER_BARS_PAGE = """<!doctype html><meta name="viewport" content="width=device-width">
@@ -130,6 +143,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def updates(self, case, file):
+        """What GitHub would answer. `releases` holds files by case and name."""
+        files = self.server.releases[case]
+        if file == "releases":
+            base = f"http://127.0.0.1:{self.server.server_port}/updates/{case}/"
+            assets = [
+                {"name": name, "size": len(data), "browser_download_url": base + name}
+                for name, data in files.items()
+            ]
+            tag = "v0.0.1" if case == "none" else "v9.9.9"
+            listed = [{"tag_name": tag, "assets": assets}]
+            self.page(json.dumps(listed), kind="application/json")
+        elif files[file]:
+            self.page(files[file], kind="application/octet-stream")
+        else:
+            self.send_error(404)
+
     def do_GET(self):
         path = self.path.split("?")[0]
         text = b"download test data\n"
@@ -168,6 +198,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             time.sleep(15)  # a site that never answers
         elif path == "/gallery":
             self.page(GALLERY_PAGE)
+        elif path == "/forms":
+            self.page(FORMS_PAGE)
+        elif path.startswith("/updates/"):
+            self.updates(*path.split("/")[2:])
         elif path == "/under-bars":
             self.page(UNDER_BARS_PAGE)
         elif path == "/login":
@@ -193,6 +227,71 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 pass  # the test cancels this download
         else:
             self.page("<title>Local test</title><h1>Local test page</h1>")
+
+
+def make_app(folder, version, marker):
+    """A tiny signed app with our identity, to be replaced or installed."""
+    app = folder / "RustChrome.app"
+    (app / "Contents/MacOS").mkdir(parents=True)
+    (app / "Contents/Resources").mkdir()
+    (app / "Contents/Resources/marker").write_text(marker)
+    shutil.copyfile("/usr/bin/true", app / "Contents/MacOS/app")
+    (app / "Contents/MacOS/app").chmod(0o755)
+    information = {
+        "CFBundleIdentifier": "org.rustchrome.browser",
+        "CFBundleShortVersionString": version,
+        "CFBundleExecutable": "app",
+        "CFBundlePackageType": "APPL",
+    }
+    with open(app / "Contents/Info.plist", "wb") as file:
+        plistlib.dump(information, file)
+    sign = ["codesign", "--force", "--sign", "-", app]
+    subprocess.run(sign, check=True, stderr=subprocess.DEVNULL)
+    return app
+
+
+def make_releases(folder):
+    """Packages for the update check: one good, the rest to be refused.
+    Returns them, and the public key that the browser must trust."""
+
+    def openssl(*arguments):
+        command = ["/usr/bin/openssl", *arguments]
+        return subprocess.run(command, check=True, capture_output=True).stdout
+
+    def package(version, name):
+        place = folder / name
+        place.mkdir()
+        file = folder / f"{name}.zip"
+        app = make_app(place, version, "new")
+        subprocess.run(["ditto", "-c", "-k", "--keepParent", app, file], check=True)
+        return file
+
+    keys = []
+    for name in ("ours", "stranger"):
+        keys.append(folder / f"{name}.pem")
+        curve = ["-name", "prime256v1", "-genkey", "-noout"]
+        openssl("ecparam", *curve, "-out", str(keys[-1]))
+    ours, stranger = keys
+    good, old = package("9.9.9", "good"), package("0.0.1", "replayed")
+    sign = lambda file, key: openssl("dgst", "-sha256", "-sign", str(key), str(file))
+    changed = bytearray(good.read_bytes())
+    changed[len(changed) // 2] ^= 1
+    machine = "arm64" if platform.machine() == "arm64" else "x86_64"
+
+    def release(data, signature, version="9.9.9"):
+        name = f"RustChrome-{version}-macos-{machine}.zip"
+        return {name: data, f"{name}.sig": signature}
+
+    releases = {
+        "none": release(good.read_bytes(), sign(good, ours), "0.0.1"),
+        "good": release(good.read_bytes(), sign(good, ours)),
+        "changed": release(bytes(changed), sign(good, ours)),
+        "stranger": release(good.read_bytes(), sign(good, stranger)),
+        "replayed": release(old.read_bytes(), sign(old, ours)),
+        "missing": release(b"", sign(good, ours)),
+    }
+    public = openssl("ec", "-in", str(ours), "-pubout", "-outform", "DER")[-65:]
+    return releases, public.hex()
 
 
 def run(name, environment, *arguments, expect=""):
@@ -222,7 +321,7 @@ def main():
     parser.add_argument("--snapshots", type=Path, help="save window images here")
     parser.add_argument(
         "--only",
-        choices=["main", "protection", "profiles", "bars", "snapshots"],
+        choices=["main", "protection", "profiles", "updates", "bars", "snapshots"],
         help="run one part; without it, all of them run side by side",
     )
     options = parser.parse_args()
@@ -352,6 +451,23 @@ def main():
             (data / "macos-settings.json").write_text('{"language": "es"}')
             return run("language of pages, page behind the bars", settings)
 
+        def updates():
+            folder = temporary / "releases"
+            folder.mkdir()
+            server.releases, key = make_releases(folder)
+            place = temporary / "applications"
+            place.mkdir()
+            return run(
+                "updates: refused, skipped and installed",
+                environment(
+                    "updates",
+                    RUSTCHROME_UPDATE_TEST="1",
+                    RUSTCHROME_TEST_UPDATE_KEY=key,
+                    RUSTCHROME_TEST_APP=str(make_app(place, "0.0.2", "old")),
+                ),
+                expect="Updates passed",
+            )
+
         def snapshot(name, appearance, **extra):
             image = options.snapshots.resolve() / f"macos-{name}.png"
             return run(
@@ -367,7 +483,7 @@ def main():
         # Separate profiles, so these can run side by side.
         try:
             with ThreadPoolExecutor() as pool:
-                parts = {"main": main_flow, "protection": protection, "profiles": profiles}
+                parts = {"main": main_flow, "protection": protection, "profiles": profiles, "updates": updates}
                 jobs = [
                     pool.submit(part)
                     for name, part in parts.items()
@@ -396,6 +512,7 @@ def main():
                         snapshot("dark", "dark"),
                         snapshot("scrolled-light", "light", **scrolled),
                         snapshot("scrolled-dark", "dark", **scrolled),
+                        snapshot("forms", "light", RUSTCHROME_UI_TEST_SNAPSHOT_FORMS="1"),
                         snapshot("private", "dark", **private),
                         snapshot("settings", "light", **settings),
                         snapshot("spanish", "light", **spanish),

@@ -15,6 +15,7 @@ mod navigation;
 mod profiles;
 mod spanish;
 mod tabs;
+mod updates;
 mod zoom;
 
 #[cfg(target_os = "macos")]

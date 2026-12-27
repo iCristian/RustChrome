@@ -131,7 +131,48 @@ pub unsafe fn configure(this: &Object, content: id, private: bool) {
         let source = rc_core::privacy::antifp_js(seed, Prefs::load().strict);
         add_script(content, &source, 0, false, page);
     }
+    round_buttons(content);
     passwords::watch(this, content);
+}
+
+/// WebKit draws a button with Apple's look until the page styles any part of it.
+/// Then it falls back to a square with a raised edge, as in the nineties. This
+/// replaces only that fallback: as a user style sheet it gives way to every rule
+/// of the page, and buttons with a class, which sites design, keep their corners.
+const BUTTONS: &str = "
+button, input:is([type=button], [type=submit], [type=reset]) {
+  border-style: solid; border-color: transparent;
+}
+button:not([class]), input:is([type=button], [type=submit], [type=reset]):not([class]) {
+  border-radius: 6px;
+}";
+
+/// WebKit has no public way to add a user style sheet, so check for the private
+/// one first. Without it, pages look as they do in any other WebKit app.
+unsafe fn round_buttons(content: id) {
+    let Some(class) = Class::get("_WKUserStyleSheet") else {
+        return;
+    };
+    let init = sel!(initWithSource:forWKWebView:forMainFrameOnly:includeMatchPatternStrings:excludeMatchPatternStrings:baseURL:level:contentWorld:);
+    let creates: BOOL = msg_send![class, instancesRespondToSelector: init];
+    let mut supported = creates == YES;
+    for selector in [sel!(_addUserStyleSheet:), sel!(_removeAllUserStyleSheets)] {
+        let known: BOOL = msg_send![content, respondsToSelector: selector];
+        supported &= known == YES;
+    }
+    if !supported {
+        return;
+    }
+    let _: () = msg_send![content, _removeAllUserStyleSheets];
+    let source = string(BUTTONS);
+    let world: id = msg_send![class!(WKContentWorld), pageWorld];
+    let sheet: id = msg_send![class, alloc];
+    let sheet: id = msg_send![sheet, initWithSource: source forWKWebView: nil
+        forMainFrameOnly: NO includeMatchPatternStrings: nil excludeMatchPatternStrings: nil
+        baseURL: nil level: 0isize contentWorld: world];
+    let _: () = msg_send![content, _addUserStyleSheet: sheet];
+    let _: () = msg_send![sheet, release];
+    let _: () = msg_send![source, release];
 }
 
 pub unsafe fn add_script(content: id, source: &str, time: isize, main_only: bool, world: id) {

@@ -29,6 +29,7 @@ mod privacy;
 mod profiles;
 mod settings;
 mod tab_strip;
+mod updates;
 
 #[cfg(feature = "ui-test")]
 mod ui_test;
@@ -142,6 +143,7 @@ struct Shell {
     /// The profiles in the panel's storage section, in order.
     cache_rows: Vec<String>,
     offer: Option<passwords::Offer>,
+    update: updates::State,
 }
 
 /// The controller's Rust state. Everything runs on the main thread; keep each
@@ -1576,7 +1578,7 @@ fn controller_class() -> &'static Class {
         decl.add_ivar::<usize>("testDownloadFailures");
         #[cfg(feature = "ui-test")]
         decl.add_ivar::<usize>("testSaveResponses");
-        let actions: [(Sel, extern "C" fn(&Object, Sel, id)); 67] = [
+        let actions: [(Sel, extern "C" fn(&Object, Sel, id)); 71] = [
             (sel!(newTab:), new_tab),
             (sel!(newPrivateTab:), new_private_tab),
             (sel!(newNormalTab:), new_normal_tab),
@@ -1647,6 +1649,10 @@ fn controller_class() -> &'static Class {
             (sel!(settingChanged:), settings::control_changed),
             (sel!(rebuildSettings:), settings::rebuild),
             (sel!(openSettings:), settings::open_settings),
+            (sel!(checkUpdates:), updates::show_and_check),
+            (sel!(checkUpdatesIfDue:), updates::check_if_due),
+            (sel!(updateInstalled:), updates::installed),
+            (sel!(nextUpdateStep:), updates::next_step),
             (sel!(closeSettings:), settings::close_settings),
             (sel!(managePasswords:), settings::manage_passwords),
             (sel!(copyLogin:), settings::copy_login),
@@ -1878,6 +1884,7 @@ pub fn run() -> Result<(), String> {
             caches: HashMap::new(),
             cache_rows: Vec::new(),
             offer: None,
+            update: updates::State::Idle,
         };
         (*controller).set_ivar("shell", Box::into_raw(Box::new(state)).cast::<c_void>());
         let monitor = Box::into_raw(Box::new(crate::resources::Monitor::default()));
@@ -1905,6 +1912,7 @@ pub fn run() -> Result<(), String> {
         let mode = string("NSDefaultRunLoopMode");
         let _: () = msg_send![run_loop, addTimer: resource_timer forMode: mode];
         let _: () = msg_send![mode, release];
+        updates::start(controller);
         let _: () = msg_send![window, setDelegate: controller];
         let _: () = msg_send![app, setDelegate: controller];
         let _: () = msg_send![window, makeKeyAndOrderFront: nil];

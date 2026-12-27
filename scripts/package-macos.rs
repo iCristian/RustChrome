@@ -20,12 +20,16 @@ Options:
                                (default: ad hoc signature)
   --notarize KEYCHAIN_PROFILE  Notarize and staple using a notarytool keychain
                                profile; requires --sign
+  --update-key FILE            Sign the ZIP with this private key, so that installed
+                               copies accept it as an update
   --help                       Show this help
 
 Environment:
   RUSTCHROME_BUILD_NUMBER      CFBundleVersion, digits and dots (default: 1)";
 
 const MANIFEST: &str = "crates/rc-macos/Cargo.toml";
+/// Holds the public key that installed copies check updates with.
+const UPDATES: &str = "crates/rc-macos/src/updates.rs";
 const BINARY: &str = "rustchrome-macos";
 const LOGO: &str = "assets/logo.svg";
 /// Oldest supported macOS: used for both the build and LSMinimumSystemVersion.
@@ -40,6 +44,7 @@ struct Options {
     universal: bool,
     sign: Option<String>,
     notarize: Option<String>,
+    update_key: Option<PathBuf>,
 }
 
 /// Returns `None` when help was requested.
@@ -48,6 +53,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Option<Options
     let mut universal = false;
     let mut sign = None;
     let mut notarize = None;
+    let mut update_key = None;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         match arg.to_str() {
@@ -55,6 +61,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Option<Options
             Some("--universal") => universal = true,
             Some("--sign") => sign = Some(option_value("--sign", args.next())?),
             Some("--notarize") => notarize = Some(option_value("--notarize", args.next())?),
+            Some("--update-key") => {
+                update_key = Some(option_value("--update-key", args.next())?.into());
+            }
             Some("") => return Err("the output directory is empty".into()),
             Some(option) if option.starts_with('-') => {
                 return Err(format!("unknown option {option}"));
@@ -71,6 +80,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Option<Options
         universal,
         sign,
         notarize,
+        update_key,
     }))
 }
 
@@ -372,6 +382,51 @@ fn write_checksum(directory: &Path, name: &str) -> Result<(), String> {
     at(&checksum, fs::write(&checksum, line))
 }
 
+/// The public half of a P-256 key, as `updates.rs` holds it.
+fn public_key(key: &Path) -> Result<String, String> {
+    let output = Command::new("/usr/bin/openssl")
+        .args(["ec", "-pubout", "-outform", "DER", "-in"])
+        .arg(key)
+        .output()
+        .map_err(|error| format!("openssl: {error}"))?;
+    // The point is the end of the file: 04, X and Y.
+    let start = output.stdout.len().checked_sub(65);
+    let point = start.map(|start| &output.stdout[start..]);
+    match point {
+        Some(point) if output.status.success() && point[0] == 4 => {
+            Ok(point.iter().map(|byte| format!("{byte:02x}")).collect())
+        }
+        _ => Err(format!("{} is not a P-256 private key", key.display())),
+    }
+}
+
+/// A signature with another key would only be noticed by users, as failed updates.
+fn check_update_key(key: &Path) -> Result<(), String> {
+    let source = at(Path::new(UPDATES), fs::read_to_string(UPDATES))?;
+    if source.contains(&format!("\"{}\"", public_key(key)?)) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} does not belong to the PUBLIC_KEY in {UPDATES}",
+            key.display()
+        ))
+    }
+}
+
+/// Writes `<zip>.sig`, which must be published next to the ZIP.
+fn sign_update(zip: &Path, key: &Path) -> Result<PathBuf, String> {
+    let mut signature = zip.as_os_str().to_owned();
+    signature.push(".sig");
+    let signature = PathBuf::from(signature);
+    run(Command::new("/usr/bin/openssl")
+        .args(["dgst", "-sha256", "-sign"])
+        .arg(key)
+        .arg("-out")
+        .arg(&signature)
+        .arg(zip))?;
+    Ok(signature)
+}
+
 fn package(options: &Options) -> Result<(), String> {
     if !cfg!(target_os = "macos") {
         return Err("this packager must run on macOS".into());
@@ -389,6 +444,9 @@ fn package(options: &Options) -> Result<(), String> {
     } else {
         (vec![host_arch], host_arch)
     };
+    if let Some(key) = &options.update_key {
+        check_update_key(key)?;
+    }
     for arch in &archs {
         check_target_installed(rust_target(arch))?;
     }
@@ -460,11 +518,21 @@ fn package_into(
     }
     write_checksum(&output, &zip_name)?;
     write_checksum(&output, &dmg_name)?;
+    let update = match &options.update_key {
+        Some(key) => Some(sign_update(&zip, key)?),
+        None => None,
+    };
     at(&work, fs::remove_dir_all(&work))?;
 
     println!("\nApp: {}", app.display());
     println!("ZIP: {}", zip.display());
     println!("DMG: {}", dmg.display());
+    match update {
+        Some(signature) => println!("Update signature: {}", signature.display()),
+        None => {
+            println!("No --update-key: installed copies will not accept this ZIP as an update.")
+        }
+    }
     if identity.is_none() {
         println!("Signature: ad hoc. This build is NOT notarized: Gatekeeper will block it on other Macs.");
     } else if options.notarize.is_none() {
@@ -518,6 +586,9 @@ mod tests {
         assert_eq!(options.output, PathBuf::from("out"));
         assert!(!options.universal && options.sign.is_none() && options.notarize.is_none());
 
+        let options = parse(&["out", "--update-key", "k.pem"]).unwrap().unwrap();
+        assert_eq!(options.update_key, Some(PathBuf::from("k.pem")));
+
         let args = ["--universal", "--notarize", "P", "out", "--sign", "ID (X)"];
         let options = parse(&args).unwrap().unwrap();
         assert!(options.universal);
@@ -539,6 +610,7 @@ mod tests {
             &["out", "extra"],
             &["out", "--unknown"],
             &["out", "--sign"],
+            &["out", "--update-key"],
             &["out", "--sign", ""],
             &["out", "--sign", "--universal"],
             &["out", "--notarize", "P"],

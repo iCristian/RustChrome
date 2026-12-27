@@ -43,6 +43,7 @@ pub struct MacPrefs {
     pub block_third_party_cookies: bool,
     pub clear_on_quit: bool,
     pub offer_passwords: bool,
+    pub check_updates: bool,
     /// Origins where the user chose "Never".
     pub never_save: Vec<String>,
 }
@@ -59,6 +60,7 @@ impl Default for MacPrefs {
             block_third_party_cookies: true,
             clear_on_quit: false,
             offer_passwords: true,
+            check_updates: true,
             never_save: Vec::new(),
         }
     }

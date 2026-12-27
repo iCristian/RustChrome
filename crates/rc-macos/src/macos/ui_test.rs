@@ -5,6 +5,7 @@ use super::*;
 
 mod profiles;
 mod protection;
+mod updating;
 
 pub extern "C" fn run_ui_self_test(this: &Object, _: Sel, _: id) {
     unsafe {
@@ -40,8 +41,12 @@ unsafe fn ui_self_test(app: id, controller: id, window: id) -> Result<(), String
     if std::env::var_os("RUSTCHROME_EXPECT_NO_COOKIE").is_some() {
         return check_cleared(first);
     }
+    if std::env::var_os("RUSTCHROME_UPDATE_TEST").is_some() {
+        return updating::run(controller, window);
+    }
     if std::env::var_os("RUSTCHROME_BARS_TEST").is_some() {
         check_web_language(first)?;
+        check_web_buttons(controller, first)?;
         return check_page_under_bars(controller, window, first);
     }
     if let Ok(path) = std::env::var("RUSTCHROME_UI_TEST_SNAPSHOT") {
@@ -915,6 +920,7 @@ unsafe fn check_settings(app: id, controller: id, window: id) -> Result<(), Stri
         "strict",
         "clear_on_quit",
         "offer_passwords",
+        "check_updates",
         "zoom",
         "find_case",
     ] {
@@ -1130,6 +1136,24 @@ unsafe fn check_web_language(view: id) -> Result<(), String> {
     Ok(())
 }
 
+/// Buttons that a page styles in part lose the raised edge and square corners.
+/// Untouched ones stay native, and those that a site designs stay as they are.
+unsafe fn check_web_buttons(controller: id, view: id) -> Result<(), String> {
+    let start = std::env::var("RUSTCHROME_START_URL").map_err(|error| error.to_string())?;
+    load(&*controller, view, &format!("{start}forms"));
+    wait_for_title(view, "Forms")?;
+    script(
+        view,
+        "document.title = [...document.querySelectorAll('button')].map(button => {
+           const style = getComputedStyle(button);
+           return `${style.borderTopStyle} ${style.borderTopLeftRadius}`;
+         }).join(', ')",
+    );
+    wait_for_title(view, "solid 6px, solid 6px, solid 6px, none 0px")?;
+    println!("Buttons on pages passed");
+    Ok(())
+}
+
 /// The page scrolls behind the bars, but its own layout stays clear of them, and
 /// the pointer over a bar does not reach it.
 unsafe fn check_page_under_bars(controller: id, window: id, view: id) -> Result<(), String> {
@@ -1230,6 +1254,11 @@ unsafe fn snapshot(controller: id, window: id, page: &str, path: &str) -> Result
         add_tab(this, &format!("{page}site-{index}"), private).map_err(str::to_string)?;
         wait_for_url(active_view(this), &format!("{page}site-{index}"))?;
     }
+    if std::env::var_os("RUSTCHROME_UI_TEST_SNAPSHOT_FORMS").is_some() {
+        load(this, active_view(this), &format!("{page}forms"));
+        spin(1.5);
+        return capture(window, path);
+    }
     // How far down to scroll the panel.
     if let Ok(down) = std::env::var("RUSTCHROME_UI_TEST_SNAPSHOT_SETTINGS") {
         settings::show(this, settings::Panel::Settings);
@@ -1259,6 +1288,11 @@ unsafe fn snapshot(controller: id, window: id, page: &str, path: &str) -> Result
 
 unsafe fn capture(window: id, path: &str) -> Result<(), String> {
     type Capture = unsafe extern "C" fn(NSRect, u32, u32, u32) -> id;
+    // Stage Manager tilts the windows of an app that is not in front.
+    let app: id = msg_send![class!(NSApplication), sharedApplication];
+    let _: () = msg_send![app, activateIgnoringOtherApps: YES];
+    let _: () = msg_send![window, makeKeyAndOrderFront: nil];
+    spin(1.0);
     // An app may always capture its own windows. The function is no longer in the
     // SDK, so look it up.
     let name = c"CGWindowListCreateImage";

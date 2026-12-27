@@ -75,6 +75,7 @@ pub unsafe fn set(this: &Object, key: &str, value: &str) {
         "https_first" => change(this, |prefs| prefs.https_first = on),
         "third_party_cookies" => change(this, |prefs| prefs.block_third_party_cookies = on),
         "clear_on_quit" => change(this, |prefs| prefs.clear_on_quit = on),
+        "check_updates" => change(this, |prefs| prefs.check_updates = on),
         "offer_passwords" => change(this, |prefs| prefs.offer_passwords = on),
         _ => {
             let json = match key {
@@ -268,6 +269,7 @@ impl Builder {
                 let _: () = msg_send![menu, selectItem: item];
             }
         }
+        chrome::capsule_shape(menu);
         self.name(menu, key, title);
         self.add(menu, MARGIN + indent, INNER - indent, 26.0);
         let _: () = msg_send![menu, release];
@@ -293,8 +295,7 @@ impl Builder {
 
     unsafe fn button(&mut self, title: &str, action: Sel, x: f64, width: f64) -> id {
         let button = text_button(rect(0.0, 0.0, 1.0, 1.0), title, self.controller, action);
-        let _: () = msg_send![button, setBordered: YES];
-        let _: () = msg_send![button, setBezelStyle: 1usize];
+        chrome::push_style(button);
         self.add(button, x, width, 28.0);
         button
     }
@@ -315,6 +316,8 @@ unsafe fn build_settings(this: &Object, page: &mut Builder) {
     let manage = page.button(tr("Manage Profiles…"), sel!(showProfiles:), MARGIN, INNER);
     let _: () = msg_send![manage, setTarget: profiles::manager()];
     page.y += 36.0;
+
+    build_updates(this, page);
 
     page.heading(tr("Language"));
     page.choice(
@@ -437,9 +440,27 @@ unsafe fn build_settings(this: &Object, page: &mut Builder) {
     page.toggle("find_case", tr("Match case when finding"), shared.find_case);
 
     build_storage(this, page);
+}
 
-    page.y += 6.0;
-    page.note(concat!("RustChrome ", env!("CARGO_PKG_VERSION")));
+/// The version, what is known about newer ones, and a button for the next step.
+unsafe fn build_updates(this: &Object, page: &mut Builder) {
+    page.heading(tr("Version and updates"));
+    let (status, action, usable) = updates::describe(this);
+    let version = say!("RustChrome {}", crate::updates::CURRENT);
+    page.add(text_label(&version, 13.0), MARGIN, INNER, 18.0);
+    page.y += 22.0;
+    page.note(&status);
+    let button = page.button(&action, sel!(nextUpdateStep:), MARGIN, INNER);
+    let _: () = msg_send![button, setEnabled: if usable { YES } else { NO }];
+    page.y += 38.0;
+    page.toggle(
+        "check_updates",
+        tr("Look for new versions daily"),
+        (*shell(this)).prefs.check_updates,
+    );
+    page.note(tr(
+        "Asks GitHub without telling it who you are. Nothing is installed until you agree.",
+    ));
 }
 
 /// The anti-fingerprinting script, in the user's terms: what sites can see, what
