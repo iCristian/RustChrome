@@ -1,0 +1,375 @@
+#!/usr/bin/env python3
+"""Run the native macOS self-test against a local server and a temporary profile.
+
+    python3 scripts/macos_ui_test.py [--snapshots DIR]
+
+Needs an active desktop: browser windows open and close by themselves. Bookmarks,
+history and settings go to a temporary folder, and cookies to a WebKit store of
+their own that is deleted at the end. The password checks save a few made-up
+logins to the login Keychain, marked "RustChrome self-test", and delete them.
+"""
+import argparse
+import http.server
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import uuid
+import zlib
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TARGET = ROOT / "target" / "ui"
+BINARY = TARGET / "debug" / "rustchrome-macos"
+TIMEOUT = 90
+
+APPEARANCE = """<script>
+const dark = matchMedia('(prefers-color-scheme: dark)');
+const show = () => document.title = dark.matches ? 'DARK' : 'LIGHT';
+dark.addEventListener('change', show); show();
+</script>"""
+
+# Both parts are written in the HTML, so a script in the page could not stop them.
+TRACKER_PAGE = """<title>waiting</title><script>
+const seen = {};
+const note = (kind, result) => {
+  seen[kind] = result;
+  if (seen.IMAGE && seen.SCRIPT)
+    document.title = `IMAGE ${seen.IMAGE}, SCRIPT ${seen.SCRIPT}`;
+};
+</script>
+<img src="//127.0.0.1:PORT/favicon.ico?tracker" onload="note('IMAGE', 'LOADED')"
+     onerror="note('IMAGE', 'BLOCKED')">
+<script src="//127.0.0.1:PORT/tracker.js" onload="note('SCRIPT', 'LOADED')"
+        onerror="note('SCRIPT', 'BLOCKED')"></script>"""
+
+COOKIE_PAGE = """<script>
+fetch('//127.0.0.1:PORT/cookie-echo', {credentials: 'include'})
+  .then(answer => answer.text()).then(text => document.title = text);
+</script>"""
+
+LOGIN_PAGE = """<title>Sign in</title>
+<form id="form" onsubmit="return false">
+<input id="user" autocomplete="username">
+<input id="pass" type="password" autocomplete="current-password">
+<button>Sign in</button></form><script>
+pass.addEventListener('input', () => document.title = user.value + ' / ' + pass.value);
+</script>"""
+
+
+def icon():
+    """A 16x16 PNG with a blue square."""
+
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    rows = (b"\0" + bytes((66, 133, 244, 255)) * 16) * 16
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 6, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
+
+
+ICON = icon()
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def page(self, body, headers=(), kind="text/html; charset=utf-8"):
+        data = body if isinstance(body, bytes) else body.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        for name, value in headers:
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def attachment(self, name, data, length=None):
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+        self.send_header("Content-Length", str(length or len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        path = self.path.split("?")[0]
+        text = b"download test data\n"
+        cookie = "rc_test={}; Path=/; Max-Age={}"
+        if path == "/rc-set-normal":
+            self.page("set", [("Set-Cookie", cookie.format("NORMAL", 3600))])
+        elif path == "/rc-set-private":
+            self.page("set", [("Set-Cookie", cookie.format("PRIVATE", 3600))])
+        elif path == "/rc-clear-cookie":
+            self.page("cleared", [("Set-Cookie", cookie.format("", 0))])
+        elif path == "/rc-check-cookie":
+            sent = self.headers.get("Cookie", "")
+            found = [v for v in ("NORMAL", "PRIVATE") if f"rc_test={v}" in sent]
+            self.page(f"<title>COOKIE_{found[0] if found else 'NONE'}</title>")
+        elif path == "/favicon.ico":
+            self.page(ICON, kind="image/png")
+        elif path == "/tracker.js":
+            self.page("0", kind="text/javascript")
+        elif path in ("/tracker-page", "/cookie-page"):
+            body = TRACKER_PAGE if path == "/tracker-page" else COOKIE_PAGE
+            self.page(body.replace("PORT", str(self.server.server_port)))
+        elif path == "/cookie-echo":
+            sent = "NORMAL" if "rc_test=NORMAL" in self.headers.get("Cookie", "") else "NONE"
+            origin = self.headers.get("Origin", "null")
+            self.page(
+                f"SENT {sent}",
+                [
+                    ("Access-Control-Allow-Origin", origin),
+                    ("Access-Control-Allow-Credentials", "true"),
+                ],
+                "text/plain",
+            )
+        elif path == "/cached":
+            self.page(os.urandom(300_000).hex(), [("Cache-Control", "max-age=3600")])
+        elif path == "/stall":
+            time.sleep(15)  # a site that never answers
+        elif path == "/login":
+            self.page(LOGIN_PAGE)
+        elif path == "/appearance":
+            self.page('<meta name="color-scheme" content="light dark">' + APPEARANCE)
+        elif path in (
+            "/download-normal",
+            "/download-cancel",
+            "/download-private",
+            "/download-background",
+        ):
+            self.attachment(path.removeprefix("/download-") + ".txt", text)
+        elif path == "/download-error":
+            self.attachment("error.txt", text, length=4096)  # cut short on purpose
+        elif path == "/download-slow":
+            self.attachment("slow.bin", b"", length=60 * 65536)
+            try:
+                for _ in range(60):
+                    self.wfile.write(bytes(65536))
+                    time.sleep(0.2)
+            except OSError:
+                pass  # the test cancels this download
+        else:
+            self.page("<title>Local test</title><h1>Local test page</h1>")
+
+
+def run(name, environment, *arguments, expect=""):
+    """Run the browser once. Returns whether its self-test passed."""
+    try:
+        result = subprocess.run(
+            [BINARY, *arguments],
+            env=environment,
+            timeout=TIMEOUT,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        output = result.stdout
+        passed = result.returncode == 0 and expect in output
+    except subprocess.TimeoutExpired as error:
+        output = error.stdout or ""
+        if isinstance(output, bytes):
+            output = output.decode(errors="replace")
+        passed, output = False, output + f"timed out after {TIMEOUT} s\n"
+    print(f"== {'ok' if passed else 'FAILED'}: {name}\n{output}", end="", flush=True)
+    return passed
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--snapshots", type=Path, help="save window images here")
+    parser.add_argument(
+        "--only",
+        choices=["main", "protection", "profiles", "snapshots"],
+        help="run one part; without it, all of them run side by side",
+    )
+    options = parser.parse_args()
+    if options.only == "snapshots" and not options.snapshots:
+        parser.error("--only snapshots needs --snapshots DIR")
+    subprocess.run(
+        ["cargo", "build", "-p", "rustchrome-macos", "--features", "ui-test"],
+        cwd=ROOT,
+        env={**os.environ, "CARGO_TARGET_DIR": str(TARGET)},
+        check=True,
+    )
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    stores = []
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("RUSTCHROME_")}
+    with tempfile.TemporaryDirectory(prefix="rustchrome-ui.") as temporary:
+        temporary = Path(temporary)
+
+        def environment(profile, **extra):
+            folder = temporary / profile
+            identity = folder / "store-id"
+            if not identity.exists():
+                folder.mkdir()
+                identity.write_text(str(uuid.uuid4()).upper())
+                stores.append(identity.read_text())
+            return {
+                **clean,
+                "XDG_DATA_HOME": str(folder),
+                "RUSTCHROME_START_URL": f"http://127.0.0.1:{server.server_port}/",
+                "RUSTCHROME_UI_SELFTEST": "1",
+                "RUSTCHROME_TEST_STORE": identity.read_text(),
+                **extra,
+            }
+
+        def main_flow():
+            downloads = temporary / "downloads"
+            downloads.mkdir()
+            # Each run checks what the one before left, so order matters.
+            return (
+                run(
+                    "first run: interface, isolation, appearance, downloads",
+                    environment(
+                        "main",
+                        RUSTCHROME_COOKIE_TEST="1",
+                        RUSTCHROME_APPEARANCE_TEST="1",
+                        RUSTCHROME_PROGRESS_TEST="1",
+                        RUSTCHROME_DOWNLOAD_TEST_DIR=str(downloads),
+                    ),
+                )
+                and run(
+                    "second run: saved data survives, last tab quits",
+                    environment(
+                        "main",
+                        RUSTCHROME_COOKIE_TEST="1",
+                        RUSTCHROME_VERIFY_EXISTING="1",
+                        RUSTCHROME_TEST_CLOSE_LAST="1",
+                        RUSTCHROME_TEST_CLEAR_ON_QUIT="1",
+                    ),
+                )
+                and run(
+                    "third run: site data was cleared on quit",
+                    environment("main", RUSTCHROME_EXPECT_NO_COOKIE="1"),
+                )
+            )
+
+        def protection():
+            """Two separate launches, so that their reports can be compared."""
+            reports = [temporary / f"probe-{number}.json" for number in (1, 2)]
+            for number, report in enumerate(reports, 1):
+                settings = environment(
+                    f"protection-{number}",
+                    RUSTCHROME_PROTECTION_TEST="1",
+                    RUSTCHROME_PROBE_REPORT=str(report),
+                )
+                data = Path(settings["XDG_DATA_HOME"]) / "rustchrome"
+                data.mkdir()
+                (data / "filters.txt").write_text("||127.0.0.1^\n")
+                if not run(f"protection, launch {number}", settings):
+                    return False
+            check = ROOT / "scripts" / "privacy_check.py"
+            return subprocess.run([sys.executable, check, *reports]).returncode == 0
+
+        def register(settings, *names):
+            """Write a list of profiles. Returns the ids after the first one."""
+            data = Path(settings["XDG_DATA_HOME"]) / "rustchrome"
+            data.mkdir()
+            ids = ["default"] + [str(uuid.uuid4()).upper() for _ in names[1:]]
+            entries = [
+                {"id": identity, "name": name, "colour": colour}
+                for colour, (identity, name) in enumerate(zip(ids, names))
+            ]
+            (data / "macos-profiles.json").write_text(json.dumps({"profiles": entries}))
+            stores.extend(ids[1:])
+            return ids[1:]
+
+        def profiles():
+            """One process per step, as the browser runs them."""
+            [second] = register(environment("profiles"), "First", "Second")
+
+            def step(name, *arguments, **extra):
+                settings = environment(
+                    "profiles",
+                    RUSTCHROME_PROFILE_TEST=name,
+                    RUSTCHROME_TEST_PROFILE=second,
+                    **extra,
+                )
+                done = f"Profiles: {name} passed"
+                return run(f"profiles: {name}", settings, *arguments, expect=done)
+
+            return (
+                step("first", "--profile", "default")
+                # Chosen in the window, which starts the profile's own process.
+                and step("second", RUSTCHROME_TEST_PICK=second)
+                and step("guest", "--guest")
+                and step("delete", "--profile", "default")
+            )
+
+        def snapshot(name, appearance, **extra):
+            image = options.snapshots.resolve() / f"macos-{name}.png"
+            return run(
+                f"snapshot: {name}",
+                environment(
+                    name,
+                    RUSTCHROME_TEST_APPEARANCE=appearance,
+                    RUSTCHROME_UI_TEST_SNAPSHOT=str(image),
+                    **extra,
+                ),
+            )
+
+        # Separate profiles, so these can run side by side.
+        try:
+            with ThreadPoolExecutor() as pool:
+                parts = {"main": main_flow, "protection": protection, "profiles": profiles}
+                jobs = [
+                    pool.submit(part)
+                    for name, part in parts.items()
+                    if options.only in (None, name)
+                ]
+                passed = [job.result() for job in jobs]
+                # Not beside the main part, whose clicks need the window in front.
+                if options.snapshots and options.only in (None, "snapshots"):
+                    options.snapshots.mkdir(parents=True, exist_ok=True)
+                    settings = {"RUSTCHROME_UI_TEST_SNAPSHOT_SETTINGS": "1"}
+                    private = {"RUSTCHROME_UI_TEST_SNAPSHOT_PRIVATE": "1"}
+                    register(environment("profiles-window"), "Personal", "Work", "Studies")
+                    choice = {"RUSTCHROME_UI_TEST_SNAPSHOT_PROFILES": "1"}
+                    register(environment("storage"), "Personal", "Work", "Studies")
+                    storage = {"RUSTCHROME_UI_TEST_SNAPSHOT_SETTINGS": "end"}
+                    # One at a time: windows that open together end up half drawn.
+                    passed += [
+                        snapshot("light", "light"),
+                        snapshot("dark", "dark"),
+                        snapshot("private", "dark", **private),
+                        snapshot("settings", "light", **settings),
+                        snapshot("profiles-window", "light", **choice),
+                        snapshot("storage", "dark", **storage),
+                    ]
+        finally:
+            for store in stores:
+                folder = Path.home() / "Library/WebKit/rustchrome-macos/WebsiteDataStore"
+                shutil.rmtree(folder / store.lower(), ignore_errors=True)
+                shutil.rmtree(folder / store, ignore_errors=True)
+    if not all(passed):
+        # A check that stopped half way may have left its made-up logins behind.
+        for store in stores:
+            command = ["security", "delete-internet-password", "-d"]
+            subprocess.run(
+                [*command, f"RustChrome self-test {store}"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=20,
+            )
+        sys.exit("Native macOS checks FAILED")
+    print("All native macOS checks passed")
+
+
+if __name__ == "__main__":
+    main()

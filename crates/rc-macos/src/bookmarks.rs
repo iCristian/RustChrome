@@ -23,6 +23,16 @@ pub fn save(path: &Path, title: &str, url: &str) -> io::Result<()> {
     store::save_bookmarks_to(path, &bookmarks)
 }
 
+pub fn contains(path: &Path, url: &str) -> io::Result<bool> {
+    Ok(load(path)?.iter().any(|bookmark| bookmark.url == url))
+}
+
+pub fn remove(path: &Path, url: &str) -> io::Result<()> {
+    let mut bookmarks = load(path)?;
+    bookmarks.retain(|bookmark| bookmark.url != url);
+    store::save_bookmarks_to(path, &bookmarks)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -52,5 +62,16 @@ mod tests {
             io::ErrorKind::InvalidData
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "bad json");
+    }
+
+    #[test]
+    fn removes_only_the_requested_bookmark() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bookmarks.json");
+        save(&path, "A", "https://a.example/").unwrap();
+        save(&path, "B", "https://b.example/").unwrap();
+        remove(&path, "https://a.example/").unwrap();
+        assert!(!contains(&path, "https://a.example/").unwrap());
+        assert!(contains(&path, "https://b.example/").unwrap());
     }
 }

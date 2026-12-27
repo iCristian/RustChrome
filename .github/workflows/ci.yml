@@ -323,3 +323,74 @@ jobs:
             smoke.txt
             smoke.txt.log
           if-no-files-found: warn
+
+  macos:
+    name: macOS (AppKit / WKWebView)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      - name: Versions
+        run: |
+          rustc -V
+          cargo -V
+          sw_vers
+
+      - name: Format check
+        run: |
+          cargo fmt --all -- --check
+          rustfmt --edition 2021 --check scripts/package-macos.rs
+
+      - name: Clippy
+        run: |
+          cargo clippy -p rustchrome-macos --all-targets -- -D warnings
+          cargo clippy -p rustchrome-macos --all-targets --features ui-test -- -D warnings
+
+      - name: Unit tests (shared core + macOS shell)
+        run: |
+          cargo test -p rc-core
+          cargo test -p rustchrome-macos --features ui-test
+
+      - name: Packager unit tests
+        run: |
+          rustc --edition 2021 --test scripts/package-macos.rs -o target/package-macos-tests
+          ./target/package-macos-tests
+
+      - name: Package universal app, zip and dmg (ad hoc signature, not notarized)
+        env:
+          RUSTCHROME_BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          rustc --edition 2021 scripts/package-macos.rs -o target/package-macos
+          ./target/package-macos target/macos-distribution --universal
+
+      - name: Verify checksums
+        working-directory: target/macos-distribution
+        run: |
+          shasum -a 256 -c "RustChrome-${VERSION}-macos-universal.zip.sha256"
+          shasum -a 256 -c "RustChrome-${VERSION}-macos-universal.dmg.sha256"
+
+      - name: Mount and verify the DMG
+        run: |
+          set -euo pipefail
+          DMG="target/macos-distribution/RustChrome-${VERSION}-macos-universal.dmg"
+          MOUNT="$(mktemp -d)"
+          hdiutil verify "$DMG"
+          hdiutil attach "$DMG" -readonly -nobrowse -mountpoint "$MOUNT"
+          trap 'hdiutil detach "$MOUNT"' EXIT
+          test "$(readlink "$MOUNT/Applications")" = /Applications
+          codesign --verify --strict --verbose=2 "$MOUNT/RustChrome.app"
+          lipo "$MOUNT/RustChrome.app/Contents/MacOS/rustchrome-macos" -verify_arch arm64 x86_64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustchrome-macos-universal
+          path: |
+            target/macos-distribution/RustChrome-*-macos-universal.zip
+            target/macos-distribution/RustChrome-*-macos-universal.zip.sha256
+            target/macos-distribution/RustChrome-*-macos-universal.dmg
+            target/macos-distribution/RustChrome-*-macos-universal.dmg.sha256
+          if-no-files-found: error

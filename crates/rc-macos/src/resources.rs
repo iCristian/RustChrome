@@ -1,88 +1,118 @@
+//! CPU and memory of the browser and the WebKit processes that work for it.
+
+use std::collections::HashMap;
 use std::io;
 use std::time::{Duration, Instant};
 
-#[repr(C)]
-#[derive(Default)]
-struct ProcTaskInfo {
-    virtual_size: u64,
-    resident_size: u64,
-    total_user: u64,
-    total_system: u64,
-    threads_user: u64,
-    threads_system: u64,
-    rest: [i32; 12],
-}
-
-extern "C" {
-    fn proc_pidinfo(
-        pid: libc::c_int,
-        flavor: libc::c_int,
-        arg: u64,
-        buffer: *mut libc::c_void,
-        size: libc::c_int,
-    ) -> libc::c_int;
-}
-
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Sample {
     pub cpu_time: Duration,
-    pub resident_bytes: u64,
+    /// What Activity Monitor shows as "Memory".
+    pub bytes: u64,
 }
 
-pub fn sample() -> io::Result<Sample> {
+fn ticks_to_duration(ticks: u64) -> Duration {
+    #[repr(C)]
+    struct Timebase {
+        numerator: u32,
+        denominator: u32,
+    }
+    extern "C" {
+        fn mach_timebase_info(info: *mut Timebase) -> libc::c_int;
+    }
+    let mut base = Timebase {
+        numerator: 1,
+        denominator: 1,
+    };
+    unsafe { mach_timebase_info(&mut base) };
+    let nanos = u128::from(ticks) * u128::from(base.numerator) / u128::from(base.denominator);
+    Duration::from_nanos(nanos as u64)
+}
+
+pub fn sample(pid: i32) -> io::Result<Sample> {
     unsafe {
-        let mut usage: libc::rusage = std::mem::zeroed();
-        if libc::getrusage(libc::RUSAGE_SELF, &mut usage) != 0 {
+        let mut info: libc::rusage_info_v2 = std::mem::zeroed();
+        let result = libc::proc_pid_rusage(
+            pid,
+            libc::RUSAGE_INFO_V2,
+            (&mut info as *mut libc::rusage_info_v2).cast(),
+        );
+        if result != 0 {
             return Err(io::Error::last_os_error());
         }
-        let convert = |tv: libc::timeval| {
-            Duration::from_secs(tv.tv_sec as u64) + Duration::from_micros(tv.tv_usec as u64)
-        };
-        let mut info = ProcTaskInfo::default();
-        let size = std::mem::size_of::<ProcTaskInfo>();
-        let result = proc_pidinfo(
-            libc::getpid(),
-            4,
-            0,
-            (&mut info as *mut ProcTaskInfo).cast(),
-            size as libc::c_int,
-        );
-        if result != size as libc::c_int {
-            return Err(io::Error::other(format!(
-                "proc_pidinfo failed (returned {result})"
-            )));
-        }
         Ok(Sample {
-            cpu_time: convert(usage.ru_utime) + convert(usage.ru_stime),
-            resident_bytes: info.resident_size,
+            cpu_time: ticks_to_duration(info.ri_user_time + info.ri_system_time),
+            bytes: info.ri_phys_footprint,
         })
     }
 }
 
-pub fn cpu_percent(previous: Sample, current: Sample, elapsed: Duration) -> Option<f64> {
-    let cpu = current.cpu_time.checked_sub(previous.cpu_time)?;
-    if elapsed.is_zero() {
-        None
-    } else {
-        Some(cpu.as_secs_f64() / elapsed.as_secs_f64() * 100.0)
-    }
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Usage {
+    /// Percent of one core; `None` until there are two samples to compare.
+    pub cpu: Option<f64>,
+    pub browser: u64,
+    pub helpers: u64,
+    pub helper_count: usize,
 }
 
 #[derive(Default)]
 pub struct Monitor {
-    previous: Option<(Instant, Sample)>,
+    previous: Option<(Instant, HashMap<i32, Duration>)>,
 }
 
 impl Monitor {
-    pub fn update(&mut self) -> io::Result<(Option<f64>, u64)> {
-        let current = sample()?;
+    /// Measure this process and `helpers`. A helper that has just quit is skipped.
+    pub fn update(&mut self, helpers: &[i32]) -> io::Result<Usage> {
+        let own = std::process::id() as i32;
+        let mut samples = HashMap::from([(own, sample(own)?)]);
+        for pid in helpers.iter().filter(|pid| **pid > 0) {
+            if let Ok(sample) = sample(*pid) {
+                samples.insert(*pid, sample);
+            }
+        }
         let now = Instant::now();
-        let cpu = self
-            .previous
-            .and_then(|(time, old)| cpu_percent(old, current, now.duration_since(time)));
-        self.previous = Some((now, current));
-        Ok((cpu, current.resident_bytes))
+        let cpu = self.previous.as_ref().and_then(|(time, old)| {
+            let elapsed = now.duration_since(*time).as_secs_f64();
+            // A process seen for the first time has nothing to compare with yet.
+            let used: Duration = samples
+                .iter()
+                .filter_map(|(pid, sample)| sample.cpu_time.checked_sub(*old.get(pid)?))
+                .sum();
+            (elapsed > 0.0).then(|| used.as_secs_f64() / elapsed * 100.0)
+        });
+        let total: u64 = samples.values().map(|sample| sample.bytes).sum();
+        let browser = samples[&own].bytes;
+        let helper_count = samples.len() - 1;
+        let times = samples.into_iter().map(|(pid, s)| (pid, s.cpu_time));
+        self.previous = Some((now, times.collect()));
+        Ok(Usage {
+            cpu,
+            browser,
+            helpers: total - browser,
+            helper_count,
+        })
     }
+}
+
+pub fn label(usage: &Usage, complete: bool) -> String {
+    let megabytes = |bytes: u64| bytes as f64 / 1_048_576.0;
+    let cpu = usage
+        .cpu
+        .map_or_else(|| "measuring…".into(), |value| format!("{value:.1}%"));
+    if !complete {
+        return format!(
+            "CPU {cpu}    Memory {:.0} MB (browser only)",
+            megabytes(usage.browser)
+        );
+    }
+    format!(
+        "CPU {cpu}    Memory {:.0} MB (browser {:.0}, pages {:.0})    {} processes",
+        megabytes(usage.browser + usage.helpers),
+        megabytes(usage.browser),
+        megabytes(usage.helpers),
+        usage.helper_count + 1
+    )
 }
 
 #[cfg(test)]
@@ -90,54 +120,55 @@ mod tests {
     use super::*;
 
     #[test]
-    fn cpu_rate_uses_interval_and_rejects_bad_samples() {
-        let sample = |millis| Sample {
-            cpu_time: Duration::from_millis(millis),
-            resident_bytes: 0,
+    fn measures_cpu_after_work_and_agrees_with_getrusage() {
+        let mut monitor = Monitor::default();
+        assert!(monitor.update(&[]).unwrap().cpu.is_none());
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_millis(150) {
+            std::hint::black_box(123_456_u64.wrapping_mul(123_456));
+        }
+        let usage = monitor.update(&[]).unwrap();
+        assert!(usage.cpu.unwrap() > 10.0);
+        assert!(usage.browser > 0 && usage.helpers == 0);
+
+        // The clock unit differs between Intel and Apple silicon.
+        let mut own: libc::rusage = unsafe { std::mem::zeroed() };
+        unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut own) };
+        let seconds = |t: libc::timeval| t.tv_sec as f64 + t.tv_usec as f64 / 1_000_000.0;
+        let expected = seconds(own.ru_utime) + seconds(own.ru_stime);
+        let measured = sample(std::process::id() as i32).unwrap().cpu_time;
+        assert!((measured.as_secs_f64() - expected).abs() < 0.1 + expected * 0.1);
+    }
+
+    #[test]
+    fn counts_helpers_and_survives_one_that_quit() {
+        let mut child = std::process::Command::new("/bin/sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        let pid = child.id() as i32;
+        let mut monitor = Monitor::default();
+        let with = monitor.update(&[pid, 0]).unwrap();
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(with.helper_count == 1 && with.helpers > 0);
+        let without = monitor.update(&[pid]).unwrap();
+        assert_eq!((without.helper_count, without.helpers), (0, 0));
+    }
+
+    #[test]
+    fn label_says_when_only_the_browser_was_measured() {
+        let usage = Usage {
+            cpu: Some(3.12),
+            browser: 100 * 1_048_576,
+            helpers: 200 * 1_048_576,
+            helper_count: 3,
         };
         assert_eq!(
-            cpu_percent(sample(200), sample(700), Duration::from_secs(1)),
-            Some(50.0)
+            label(&usage, true),
+            "CPU 3.1%    Memory 300 MB (browser 100, pages 200)    4 processes"
         );
-        assert_eq!(
-            cpu_percent(sample(700), sample(200), Duration::from_secs(1)),
-            None
-        );
-        assert_eq!(cpu_percent(sample(0), sample(1), Duration::ZERO), None);
-        assert_eq!(
-            cpu_percent(sample(0), sample(2000), Duration::from_secs(1)),
-            Some(200.0)
-        );
-    }
-
-    #[test]
-    fn measures_current_process() {
-        let sample = sample().unwrap();
-        assert!(sample.resident_bytes > 0);
-        let output = std::process::Command::new("/bin/ps")
-            .args(["-o", "rss=", "-p", &std::process::id().to_string()])
-            .output()
-            .unwrap();
-        assert!(output.status.success());
-        let rss_kib: u64 = String::from_utf8(output.stdout)
-            .unwrap()
-            .trim()
-            .parse()
-            .unwrap();
-        let difference = sample.resident_bytes.abs_diff(rss_kib * 1024);
-        assert!(difference < sample.resident_bytes / 3 + 4 * 1024 * 1024);
-    }
-
-    #[test]
-    fn monitor_reports_cpu_after_work() {
-        let mut monitor = Monitor::default();
-        assert!(monitor.update().unwrap().0.is_none());
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_millis(100) {
-            std::hint::black_box(123456_u64.wrapping_mul(123456));
-        }
-        let (cpu, memory) = monitor.update().unwrap();
-        assert!(cpu.unwrap() > 10.0);
-        assert!(memory > 0);
+        assert!(label(&usage, false).ends_with("100 MB (browser only)"));
     }
 }
