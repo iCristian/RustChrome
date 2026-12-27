@@ -67,6 +67,30 @@ None currently tracked.
 
 11. **No `.deb`/`.rpm` packages.** Linux ships as a portable tarball only.
 
+## macOS shell (experimental)
+
+12. **macOS blocking covers host rules only.** Rules with paths or wildcards are skipped when
+    `rc-core`'s lists become WebKit content rules. The Linux and Windows measurements do not
+    apply to macOS; claim only what the self-test checks there.
+
+13. **Unmaintained Objective-C bindings.** `crates/rc-macos` uses `block` 0.1 and `objc`
+    0.2. Cargo warns that code in `block` 0.1.6 will become a hard error in a future
+    Rust version, which would stop the macOS shell from building. The likely replacement
+    is `objc2`. It touches most of the native code, so it should be its own change.
+
+14. **Release path untested.** Developer ID signing, notarization and a local
+    `--universal` build have not been exercised, and the `macos` CI job has not run yet.
+
+15. **The native self-test is not a CI gate.** `scripts/macos_ui_test.py` needs an active
+    desktop. A regression in the window is caught only if someone runs it.
+
+16. **macOS memory figures use private WebKit properties.** `_webProcessIdentifier` and its
+    relatives are checked before use. If Apple removes them, the line shows the browser
+    process only and says so. An App Store build could not use them.
+
+17. **Password code needs an outside review.** `macos/passwords.rs` and `macos/keychain.rs`
+    were reviewed within the project only.
+
 ## Interactive test harness — VERIFIED (real-runner, 2026-11-27)
 
 `shell_tests::clicking_buttons_changes_state_when_a_display_exists` builds the

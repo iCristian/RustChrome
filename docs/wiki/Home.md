@@ -14,6 +14,7 @@ Full release. Known limitations are still listed in [Known Issues](Known-Issues)
 | Page | What it covers |
 | --- | --- |
 | [Installation](Installation) | Download, verify, and set up on Linux or Windows |
+| [macOS](https://github.com/RustChrome/RustChrome/blob/development/docs/MACOS.md) | The experimental Mac app: shortcuts, stored data, packaging |
 | [Landing page](https://rustchrome.github.io/RustChrome/) | Public new-user site |
 | [Setup guide](https://github.com/RustChrome/RustChrome/blob/development/docs/SETUP.md) | One-command installers and manual steps |
 | [Docs index](https://github.com/RustChrome/RustChrome/blob/development/docs/DOCS.md) | Every canonical doc and wiki page |
@@ -23,7 +24,7 @@ Full release. Known limitations are still listed in [Known Issues](Known-Issues)
 | [Troubleshooting](Troubleshooting) | It will not start, blank window, rendering glitches |
 | [Roadmap](Roadmap) | What is shipped, next, and deliberately not planned |
 | [Contributing](Contributing) | Gates, code rules, how to send a patch |
-| [Architecture](Architecture) | How the two shells and the shared core fit together |
+| [Architecture](Architecture) | How the shells and the shared core fit together |
 | [Performance](Performance) | Measured numbers, and why they are what they are |
 
 The canonical versions of the privacy and QA documents live in the repository under
@@ -32,7 +33,7 @@ front door; if the two ever disagree, the repository is right.
 
 ## What it is not
 
-Not Tor. It does not hide your IP address. There is no ad blocker, no password
-manager, no extension store, no Android build. The macOS shell is experimental and
-does not yet have feature or privacy parity. Saying that up front saves
+Not Tor. It does not hide your IP address. There is no password manager of our own
+(on macOS, passwords go to the system Keychain), no extension store, no Android build. The
+macOS shell is experimental and does not have feature or privacy parity. Saying that up front saves
 everyone an issue report.

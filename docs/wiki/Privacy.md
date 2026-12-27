@@ -4,12 +4,12 @@ Summary of [`docs/PRIVACY.md`](https://github.com/RustChrome/RustChrome/blob/dev
 which is the canonical document.
 
 The claims below describe Linux and Windows, not the experimental macOS shell.
-macOS normal tabs use persistent WebKit storage and save visited titles and full
-URLs, including query strings, to a history file. Private tabs use separate
-nonpersistent stores and do not record history. History is not cleared
-automatically; the History menu provides a confirmed clear action. macOS does
-not yet implement the privacy scripts or ad/tracker blocking. Downloads from
-private tabs remain on disk at the chosen destination.
+On macOS, trackers and third-party cookies are blocked, passwords go to the macOS Keychain,
+and the fingerprint script runs in private tabs. Normal tabs keep website data and save
+titles and full URLs to a history file, until you clear them. Private tabs write no history. Each one you open is
+isolated, but tabs that a private page opens share its session. Files downloaded from
+private tabs stay on disk. Details:
+[`docs/MACOS.md`](https://github.com/RustChrome/RustChrome/blob/development/docs/MACOS.md#privacy-and-data).
 
 ## What the browser does
 

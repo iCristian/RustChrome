@@ -41,7 +41,7 @@ yours: pages render with the platform engine, everything else is written here in
 
 The features and privacy protections in this section and the next describe the
 Linux and Windows shells. The experimental macOS shell has a smaller feature set
-and does not implement those privacy protections; see its build notes below.
+and its own set of protections; see [macOS](#macos-experimental).
 
 | | |
 |---|---|
@@ -81,7 +81,7 @@ clean slate mid‑session? **⋮ → New identity** wipes everything, rotates th
 and hands you a single fresh tab.
 
 **Linux and Windows: no history file.** The experimental macOS shell does record
-history locally, as described in its installation notes below.
+history locally; see [macOS](#macos-experimental).
 
 **Zero telemetry.** No analytics, no crash pings, no update checks, no "anonymous usage
 statistics". The only connections made are the pages you ask for.
@@ -123,35 +123,46 @@ cd rustchrome-0.3.0-x86_64-linux
 
 Requires GTK3 and WebKitGTK 4.1 (`gtk3`, `webkit2gtk-4.1`).
 
-**macOS (experimental).** With Rust and the Xcode command-line tools installed,
-build and package `RustChrome.app` using the Rust packager in
-[Building](docs/wiki/Building.md#macos-experimental-wkwebview-shell). The app
-is not Developer ID signed or notarized; Gatekeeper may block it. This WKWebView shell supports native
-tabs, bookmarks, history, an address/search field, back, forward, reload and
-downloads on macOS 11.3 or later. Each download requires a destination chosen
-in the save dialog, never overwrites an existing file, and is not opened automatically.
-The Downloads menu shows session progress and lets you cancel active transfers;
-pause and resume are not available. Downloads made in private tabs are still saved
-to the chosen location, but their names are hidden in the menu.
-The macOS window uses a native unified toolbar and tab strip, with a visible
-normal/private mode indicator; toolbar controls may move to the overflow menu
-in narrow windows. Tabs have individual close buttons and scroll horizontally.
-The resource panel shows CPU and resident memory for the main browser process
-only, excluding separate WebKit processes; GPU attribution is unavailable.
-Normal tabs persist WebKit data and record visited page titles and full URLs
-(including query strings) on disk in
-`~/.local/share/rustchrome/macos-history.jsonl` (or under `$XDG_DATA_HOME`).
-Private tabs use separate, nonpersistent WebKit stores and do not record history;
-each private tab has its own isolated store. History is not cleared automatically.
-Use **History → Clear History...** to erase it after confirmation; this does not
-clear cookies. Bookmarks use the shared
-`bookmarks.json` file in the same directory. It does **not** yet implement the
-privacy scripts or ad/tracker blocking described above; do not assume the
-Linux/Windows privacy guarantees apply. No signed or notarized app is provided.
-Use Cmd+T/W to open/close tabs, Cmd+Shift+P/N to switch tabs, Cmd+L for the
-address field, Cmd+Shift+B/F for back/forward, Cmd+R to reload, Cmd+Shift+I for
-a private tab and Cmd+D to bookmark the current page. Open saved pages from the
-Bookmarks and History menus in normal tabs; these menus are unavailable in private tabs.
+#### macOS (experimental)
+
+A native Mac app built on the system's WebKit, for macOS 11.3 or later. It has tabs,
+private tabs, bookmarks, history, downloads, find in page, zoom and printing, and a settings
+panel beside the page.
+
+![RustChrome on macOS](docs/screenshot-macos.png)
+
+* **Trackers and third-party cookies are blocked** by WebKit itself, with a switch per site.
+* **Passwords go to the macOS Keychain.** Filling one needs a click and Touch ID or your
+  Mac's password, and works only on the exact site it was saved for.
+* **Profiles** for work, home or guests, each with its own cookies, history and passwords. No
+  account is needed.
+* **Disk space:** settings show each profile's cache and clear it with one click.
+* **Resource usage** of the browser and its page processes, below the page if you want it.
+
+> **It is not the same as the privacy model above.** Normal tabs keep cookies and **save your
+> history to disk** until you clear it. The fingerprint protection runs only in private tabs
+> unless you turn it on everywhere. The code has had no outside security review.
+
+There is no download yet, so build it yourself. You need Rust and the Xcode
+command-line tools:
+
+```bash
+mkdir -p target
+rustc --edition 2021 scripts/package-macos.rs -o target/package-macos
+./target/package-macos target/macos-distribution
+open target/macos-distribution/RustChrome.app
+```
+
+The app is not signed with a Developer ID or notarized. It opens on the Mac that built
+it, but **Gatekeeper blocks it on other Macs**.
+
+If you used an earlier build, note that the shortcuts Cmd+Shift+P, N, I, O, B and F
+have changed. Cmd+Shift+N now opens a private tab.
+
+All shortcuts, what is stored, packaging options and known gaps:
+[`docs/MACOS.md`](docs/MACOS.md).
+
+#### More about RustChrome
 
 What the protections actually do, and claim-by-claim verification status:
 [`docs/PRIVACY.md`](docs/PRIVACY.md). Known bugs and what is untested:
@@ -180,6 +191,8 @@ cargo build --release
 | `RUSTCHROME_HWACCEL` | `never` / `always` / `ondemand` — memory vs GPU compositing |
 | `RUSTCHROME_LEAN` | WebKit `DocumentViewer` cache model |
 | `RUSTCHROME_UI_ZOOM` | fixed interface zoom at start |
+
+macOS reads only `RUSTCHROME_START_URL`, and accepts a single address.
 </details>
 
 ---
@@ -195,10 +208,11 @@ cargo build --release
 | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | measured memory, CPU and startup — and how to read them |
 | [`docs/RELEASE.md`](docs/RELEASE.md) | how a release is built, verified and published |
 | [`docs/WINDOWS.md`](docs/WINDOWS.md) | Windows requirements and limitations |
+| [`docs/MACOS.md`](docs/MACOS.md) | macOS features, shortcuts, stored data, packaging and known gaps |
 
 Supported today: **Linux x86_64** (GTK3 + WebKitGTK 4.1), **Windows 10/11 x86_64**
-and **Windows 11 ARM64** (Win32 + WebView2). The macOS shell is experimental
-and has the limitations above; Android is not supported.
+and **Windows 11 ARM64** (Win32 + WebView2). The **macOS** shell (AppKit + WKWebView,
+macOS 11.3 or later) is experimental and has the [limits above](#macos-experimental); Android is not supported.
 
 ### Under the hood
 

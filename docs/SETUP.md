@@ -41,7 +41,7 @@ Or, from a checkout: `powershell -ExecutionPolicy Bypass -File scripts\setup-win
 The script picks `x86_64` or `aarch64` for your CPU, verifies the portable zip
 with SHA-256 and extracts it to `%LOCALAPPDATA%\RustChrome`; a Start Menu shortcut
 is created with a stable working directory. Remove both with
-[`scripts/uninstall-windows.ps1`](scripts/uninstall-windows.ps1). The Microsoft Edge
+[`scripts/uninstall-windows.ps1`](../scripts/uninstall-windows.ps1). The Microsoft Edge
 WebView2 Runtime is required (built into Windows 11 and current Windows 10); it
 is a shared Windows component, not the Edge browser, and Edge does not need to be
 installed.

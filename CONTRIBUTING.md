@@ -37,7 +37,7 @@ cargo build --release -p rustchrome-macos
 ```
 
 Requires Rust and the Xcode command-line tools. See
-[`docs/MACOS.md`](docs/MACOS.md) for architecture, validation and limitations.
+[`docs/MACOS.md`](docs/MACOS.md) for packaging, the code map, tests and limitations.
 
 ## Layout
 
@@ -47,7 +47,7 @@ Requires Rust and the Xcode command-line tools. See
 | `crates/rc-core` | everything platform-neutral: omnibox rules, prefs, stores, privacy payloads, bookmarks, session, tab search, site rules. **No GUI dependencies.** |
 | `crates/rc-windows` | the Windows shell: Win32 window, WebView2 controllers, downloads, HTML chrome |
 | `crates/rc-macos` | experimental macOS shell in Rust using AppKit and WKWebView |
-| `scripts/` | the privacy checker and the measurement harnesses |
+| `scripts/` | the privacy checker, the measurement harnesses, the macOS packager and its UI test |
 | `docs/` | architecture, security review, privacy, performance, QA, release process |
 
 New browser behaviour belongs in `rc-core` with tests. Platform shells only
@@ -64,6 +64,7 @@ render it and wire it to their engine.
 | How fast is it, and how was that measured? | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) |
 | How is a release cut? | [`docs/RELEASE.md`](docs/RELEASE.md) |
 | Windows specifics | [`docs/WINDOWS.md`](docs/WINDOWS.md) |
+| macOS specifics | [`docs/MACOS.md`](docs/MACOS.md) |
 
 ## Gates
 
@@ -77,7 +78,11 @@ cargo build --release
 cargo audit
 ```
 
-CI runs the same things on ubuntu-22.04 and windows-2022. A green run is
+The commands above cover the Linux package. If you change `crates/rc-macos` or the
+macOS packager, run the [macOS checks](docs/MACOS.md#validation) as well.
+
+CI runs the same things on ubuntu-22.04 and windows-2022, and the macOS checks on
+macos-15. A green run is
 required; do not disable a check or mark a test `#[ignore]` to get one.
 
 ## Testing
@@ -95,6 +100,9 @@ a unit test cannot:
 The GTK shell has **no unit tests**: its logic needs a display and a
 `GtkApplication`. If you touch `src/main.rs`, say in the pull request what you ran
 by hand, because nothing else will catch a regression there.
+
+For the macOS shell, run `python3 scripts/macos_ui_test.py` on a Mac and say so in the
+pull request. It drives the real window, so CI does not run it.
 
 ## Code rules
 

@@ -9,6 +9,13 @@ release tag.
 Previous verified snapshot: 2026-12-25 for 0.2.5 (`57346f0`, green CI/QA runs
 51661052934 / 51661053095); 2026-12-19 (`3e41afa`, runs 50514307828 / 50514307866).
 
+macOS, 2026-12-27, one Apple silicon Mac (macOS 27.4, Rust 1.101.0 nightly): `cargo test`
+passes for `rc-core` (57 tests) and `rustchrome-macos` (54 tests), clippy is clean with and
+without `ui-test`, the packager's own 7 tests pass, and every part of the native self-test
+passes, including 18/18 on the privacy probe (2 of them not measurable there). Not checked:
+a universal build, Developer ID signing, notarization, older macOS versions, the Touch ID
+prompt, full screen, printing and VoiceOver.
+
 This file records the *verified* state of the repo on each steward session. It is
 updated when reality changes, not when opinions do.
 
@@ -19,13 +26,19 @@ updated when reality changes, not when opinions do.
   uBlock-style ad blocking, per-site shield and zoom memory, incognito
   windows/tabs and keyboard-driven tab search.
 * Workspace: root package is the Linux shell; members `crates/rc-core`,
-  `crates/rc-windows`.
+  `crates/rc-windows`, `crates/rc-macos`.
 * `src/main.rs` — Linux shell (GTK3 + WebKitGTK).
 * `crates/rc-windows/` — Windows shell (Win32 + WebView2).
-* `crates/rc-core/` — shared core, no GUI deps, 55 tests (11 more shell tests in
+* `crates/rc-macos/` — experimental macOS shell (AppKit + WKWebView). Built from source
+  only; not in the 0.3.0 release. See `docs/MACOS.md`.
+* `crates/rc-core/` — shared core, no GUI deps, 57 tests (11 more shell tests in
   `src/main.rs`).
 
 ## Privacy posture (as documented and observed)
+
+Linux and Windows only. The macOS shell blocks trackers and third-party cookies with WebKit
+rules, runs the fingerprint script in private tabs, stores passwords in the Keychain, and
+saves history in normal tabs. It sends no telemetry and has no accounts or sync.
 
 One generic machine fingerprint; per-session canvas noise; UA matches the real
 engine; WebGL/WebRTC neutralised in Strict mode; all permission requests denied
@@ -92,7 +105,15 @@ Medium / hygiene:
 9. **#20 (Windows ARM64):** native CI build, portable zip and published `v0.3.0`
    asset (`rustchrome-0.3.0-aarch64-windows.zip`).
 
+macOS:
+
+10. Blocking covers host rules only (TECHNICAL_DEBT #12). The password code has had no
+    outside review (#17).
+11. No signed or notarized build, and no CI result yet.
+12. The `block` and `objc` crates are unmaintained (TECHNICAL_DEBT #13).
+
 ## Non-goals (deliberate)
 
-Accounts/sync/telemetry; an extension ecosystem; an unaudited password manager;
+Accounts/sync/telemetry; an extension ecosystem; a password store of our own
+(macOS uses the system Keychain);
 merging the two shells into one abstraction; bundling a second browser engine.

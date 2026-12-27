@@ -11,9 +11,10 @@ are ignored.
 
 ## Steps
 
-1. **Version.** Bump `version` in `Cargo.toml`, `crates/rc-core/Cargo.toml` and
-   `crates/rc-windows/Cargo.toml`, and `VERSION` in `.github/workflows/ci.yml`.
-   All four must agree or the artifact names lie.
+1. **Version.** Bump `version` in `Cargo.toml`, `crates/rc-core/Cargo.toml`,
+   `crates/rc-windows/Cargo.toml` and `crates/rc-macos/Cargo.toml`, and `VERSION` in
+   `.github/workflows/ci.yml`. All five must agree or the artifact names lie. The
+   macOS job also fails, because it looks for files named after `VERSION`.
 2. **Notes.** Write `docs/releases/<version>.md`. Say what changed, what is
    broken, and that a beta is not stable.
 3. **Green.** Wait for both workflows on the commit being released: `CI` (build,
@@ -48,6 +49,17 @@ assets are that commit's CI artifacts. Anyone can rebuild from the tag and compa
 behaviour, though not bit-for-bit: neither the MSVC nor the GNU toolchain here is
 pinned to a reproducible build, and this project does **not** claim reproducible
 builds.
+
+## macOS
+
+The macOS app is not part of the release assets yet. The `macos` CI job uploads a
+universal ZIP and DMG with checksums as `rustchrome-macos-universal`, but they have only
+an ad hoc signature. Gatekeeper blocks them on other Macs.
+
+A build for other people needs the maintainer's Developer ID certificate, and the
+packager's `--sign` and `--notarize` options. CI has no certificate, so this is a manual
+step on a Mac. It has not been tried yet. The commands are in
+[MACOS.md](MACOS.md#signing-and-notarization).
 
 ## Checks before publishing
 

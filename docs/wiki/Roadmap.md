@@ -14,6 +14,11 @@ Canonical version: [`ROADMAP.md`](https://github.com/RustChrome/RustChrome/blob/
 * Themes, search-engine choice and the 0.2.4 UI/media fixes; then the 0.3.0
   bookmarks-page security fix, setup scripts, landing page and docs refresh.
 
+## In progress
+
+The experimental macOS shell. It can be built and packaged from source. Next are a first CI
+run, a signed and notarized build, and an outside review of the password code.
+
 ## Next
 
 1. Fix the Linux gaps from the QA report: enforce per-site permission rules, add a
@@ -26,7 +31,7 @@ Canonical version: [`ROADMAP.md`](https://github.com/RustChrome/RustChrome/blob/
 
 ## Later
 
-Flatpak/AppImage, macOS (WKWebView), optional Tor transport via Arti (off by
+Flatpak/AppImage, optional Tor transport via Arti (off by
 default, never described as anonymity), Android.
 
 ## Not planned

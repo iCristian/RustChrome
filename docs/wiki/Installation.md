@@ -43,6 +43,13 @@ sudo dnf install gtk3 webkit2gtk4.1
 
 There is no `.deb`, `.rpm`, Flatpak or AppImage yet. It is a tarball.
 
+## macOS (experimental)
+
+There is no download. [Build it from source](Building). The app you build runs on your
+own Mac, but Gatekeeper blocks it on others because it is not notarized. Read
+[`docs/MACOS.md`](https://github.com/RustChrome/RustChrome/blob/development/docs/MACOS.md)
+first: it saves browsing history, and its privacy protections differ from the other versions.
+
 ## Verify the download
 
 ```bash
@@ -61,4 +68,4 @@ Each release lists its checksums in the release notes and on the assets themselv
 
 | Variable | Effect |
 | --- | --- |
-| `RUSTCHROME_START_URL` | comma-separated URLs to open instead of the start page |
+| `RUSTCHROME_START_URL` | comma-separated URLs to open instead of the start page (macOS: one address) |

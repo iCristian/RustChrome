@@ -18,6 +18,9 @@ cargo build --release
 cargo audit
 ```
 
+For changes to the macOS shell, also run the checks in
+[`docs/MACOS.md`](https://github.com/RustChrome/RustChrome/blob/development/docs/MACOS.md#validation).
+
 ## Code rules
 
 * No new dependency without a reason in the pull request.

@@ -1,17 +1,32 @@
 # Privacy and security in RustChrome
 
-This document describes what the two shells actually do, and how it was measured.
+This document describes what the Linux and Windows shells actually do, and how it was measured.
 It is deliberately conservative: it lists the gaps next to the wins.
 
-The experimental macOS shell is not covered by the claims or probe results below.
-Normal tabs use WebKit's persistent data store and save visited page titles and
-full URLs (including query strings) to `macos-history.jsonl` under the RustChrome
-data directory. Private tabs use separate nonpersistent WebKit stores and do not
-record history; files downloaded from private tabs remain at the selected location.
-The session-only Downloads menu hides private download filenames.
-History persists until cleared using the History menu; clearing it
-does not clear cookies or bookmarks. macOS does not yet implement the shared
-privacy scripts or ad/tracker blocking; private mode does not provide anonymity.
+## macOS
+
+The experimental macOS shell works differently, so the claims under
+[Linux and Windows](#linux-and-windows) do not apply to it. In short:
+
+* **Blocked by default:** requests to known trackers from other sites, and third-party
+  cookies. WebKit enforces both. Ad blocking is optional.
+* **Fingerprint script:** private tabs only, unless you extend it.
+* **Kept on disk in normal tabs:** cookies, site data, and a history file with titles and
+  full URLs, until you clear them. Clearing on quit is optional.
+* **Passwords:** in the macOS Keychain, and only if you agree. Filling needs Touch ID or
+  your Mac's password.
+* **Profiles** keep all of this apart from each other. Guest windows keep it in memory only.
+* **Private tabs** keep site data in memory and write no history. Downloads stay on disk.
+
+What was checked, on one Apple silicon Mac with the native self-test against a local server:
+blocking of images and scripts, the per-site switch, third-party cookies, clearing one site,
+clearing on quit, the password rules, and all applicable checks of `privacy_check.py` over two
+launches. Real websites were not measured.
+
+macOS does not hide the IP address or provide anonymity either. The details and limits are in
+[MACOS.md](MACOS.md#privacy-and-data).
+
+## Linux and Windows
 
 RustChrome is **not** an anonymity tool and not a Tor Browser. It is a small
 browser with a privacy-first configuration, a scripted hardening layer, and a

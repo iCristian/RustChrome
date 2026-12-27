@@ -16,17 +16,18 @@ release notes stay on `main`-era tags and are not rewritten.
 - [Known issues / QA](QA.md) — every known bug and untested area, plus CI/QA run links.
 - [Troubleshooting](wiki/Troubleshooting.md) — common setup and runtime failures.
 - [Windows](WINDOWS.md) — requirements, portable install, limitations.
+- [macOS](MACOS.md) — features, settings, passwords, stored data, packaging, limitations.
 - [Performance](PERFORMANCE.md) — measured numbers and their caveats.
 
 ## Contributing and maintaining
 
-- [Architecture](ARCHITECTURE.md) — the two shells and the shared core.
+- [Architecture](ARCHITECTURE.md) — the three shells and the shared core.
 - [Building](wiki/Building.md) — dependencies, release commands, tests.
-- [Contributing](CONTRIBUTING.md) — quality gates, no exceptions.
-- [Roadmap](ROADMAP.md) — shipped, next, and deliberately out of scope.
-- [Decisions](DECISIONS.md) — why the design is this way.
-- [Technical debt](TECHNICAL_DEBT.md) — open engineering work and user issues #16/#18.
-- [Project status](PROJECT_STATUS.md) — last verified repository state.
+- [Contributing](../CONTRIBUTING.md) — quality gates, no exceptions.
+- [Roadmap](../ROADMAP.md) — shipped, next, and deliberately out of scope.
+- [Decisions](../DECISIONS.md) — why the design is this way.
+- [Technical debt](../TECHNICAL_DEBT.md) — open engineering work and user issues #16/#18.
+- [Project status](../PROJECT_STATUS.md) — last verified repository state.
 - [Release process](RELEASE.md) — version bumps, checks, tag and artifacts.
 - [Security policy](../SECURITY.md) — supported versions and private reporting.
 - [Security review](SECURITY-REVIEW.md) — threat model, findings and accepted weaknesses.

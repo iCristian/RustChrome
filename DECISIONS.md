@@ -82,3 +82,68 @@ Six themes: two defaults plus four tasteful accents (Graphite, Sepia, Midnight,
 Nord; two of them light). Fifty skins would be noise, not value. Adding a theme
 is a one-block change in `themes.rs` plus a test — the point is that the *data*
 is cheap to extend even though the shipped set is small.
+
+## D12. The macOS window follows Safari, its behaviour follows Chrome
+
+**The layout part is superseded by D16.**
+
+The toolbar holds the address, and tabs get their own row below it at every window
+width. Commands and shortcuts are the ones Chrome users know. The earlier design put
+tabs and address in one row and changed shape in narrow windows, which left neither
+enough room. The shell uses native AppKit controls rather than the HTML interface of
+the Windows shell, because that gives system appearance and accessibility without a
+privileged web view.
+
+The cost was changing six shortcuts. The shell is experimental, so this was the time.
+
+Origin: docs/designs/macos-shell-refresh.md, which lists the other options.
+
+## D13. A tab opened by a page shares that page's session
+
+On macOS, each private tab the user opens is isolated. A tab opened by a private page,
+through a link or a Cmd+click, uses the same session as its opener. WebKit requires
+this for pop-ups, and sign-in windows depend on it. It also means a private page can
+never open a tab in the normal, persistent store.
+
+## D14. One preference is changed with `Prefs::update`
+
+D2 lets a corrupt `prefs.json` fall back to defaults when it is read. Reading and then
+saving would write those defaults over the user's file. `Prefs::update` changes one key
+and returns an error if the file cannot be parsed. New code that changes a setting
+should use it. This adds to D2; reading still falls back to defaults.
+
+## D15. The macOS packager is one Rust file that uses Apple's tools
+
+`scripts/package-macos.rs` has no dependencies and calls `codesign`, `hdiutil` and
+`notarytool`. `cargo-bundle` would add a dependency and still need scripts for signing
+and the disk image. The app is always signed, ad hoc when no certificate is given, and
+the packager says plainly that Gatekeeper will block an app that is not notarized.
+
+## D16. The macOS window follows Chrome, with the Mac's own materials
+
+The Safari layout of D12 did not suit the people this browser is for: they come from Chrome.
+Tabs are now in the title bar and always visible. The controls are still native, and the
+translucency comes from system materials, so it follows the user's accessibility settings.
+
+Origin: docs/designs/macos-chrome-window.md.
+
+## D17. macOS passwords live in the Keychain, and filling always needs the user
+
+The project does not want an unaudited password manager. On macOS it does not need one: the
+system Keychain stores and encrypts the passwords, and RustChrome only decides which page may
+receive one. Every fill needs a click and Touch ID or the Mac's password. That is slower than
+automatic filling, but a hidden form or an injected script cannot collect anything.
+
+## D18. On macOS the fingerprint script runs in private tabs only, by default
+
+It tells pages that the time zone is UTC and the language is English. In normal tabs, where
+people keep calendars and mail open, that shows wrong times. The setting can extend it to every
+tab. The other shells keep their default.
+
+## D19. Each macOS profile is a process of its own
+
+The core keeps one data directory per process, and that is what makes profiles safe: a process
+that never learns about another profile's folder cannot leak into it. An open profile costs a
+Dock icon and some memory. Profiles are local names, never accounts.
+
+Origin: docs/designs/macos-chrome-window.md.

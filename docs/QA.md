@@ -2,7 +2,8 @@
 
 What RustChrome is tested against, what the numbers are, and what is known to be
 broken. Everything below comes from a GitHub Actions run on a real operating
-system — ubuntu-22.04 and windows-2022 — not from a developer machine.
+system — ubuntu-22.04 and windows-2022 — not from a developer machine. The
+exception is macOS, which has [its own section](#macos-experimental).
 
 Two workflows:
 
@@ -69,8 +70,8 @@ Read those honestly:
 * **GTK shell tests are partial.** `src/main.rs` has a handful of tests (widget
   stylesheet parse, interactive harness, bookmark HTML escaping); most shell
   logic is still only covered by compilation.
-* **No macOS or Android runners.** Only Linux and Windows are tested.
-  Local macOS coverage and its limits are documented in [MACOS.md](MACOS.md).
+* **No Android runner.** macOS has a new CI job that has not run yet; see
+  [macOS](#macos-experimental).
 * **No accessibility testing.** Linux CI logs an AT-SPI warning because no
   accessibility bus exists on the runner; that is the extent of what is known
   about a11y.
@@ -79,6 +80,31 @@ Read those honestly:
 * **No long-running soak test.** Memory is sampled for ten seconds, not hours.
 * **No GPU paths.** CI runs software rendering, so hardware compositing,
   hardware video decode and GPU WebGL behaviour are untested.
+
+## macOS (experimental)
+
+`ci.yml` has a `macos` job on `macos-15`. It checks formatting and clippy, runs the unit
+tests of `rc-core`, the macOS shell and the packager, builds a universal ZIP and DMG, and
+verifies them. **It has not run yet**, so there is no macOS result to report here.
+`qa.yml` has no macOS job: no compatibility run or measurement on real sites exists.
+The privacy probe runs in the local self-test below.
+
+`scripts/macos_ui_test.py` drives the real window and needs an active desktop, so it is a
+local check. CI compiles it but does not run it. It covers the window, private tabs,
+blocking, cookies, passwords, profiles and clearing on quit. Touch ID, full screen, printing and
+VoiceOver need a person.
+
+Not exercised: a Developer ID signature, notarization and a local universal build. The
+packager supports all three. Other gaps are listed in [MACOS.md](MACOS.md#known-gaps).
+
+Changed in `rc-core`, which every shell shares, while working on macOS:
+
+* `seeds_are_odd_and_vary` failed now and then on macOS, because two canvas seeds drawn
+  in the same clock tick were equal. `SessionSeed::new` now also mixes in a counter.
+* All IPv6 addresses shared one zoom entry and one site rule, because `host_of` cut
+  `[::1]` down to `[`. It now keeps the whole address.
+* `Prefs::update` was added. It changes one setting and refuses to replace a preferences
+  file it cannot parse. Only the macOS shell uses it so far.
 
 ## Known bugs and unsupported features
 
@@ -155,8 +181,8 @@ Artifacts: `rustchrome-windows-arm64` (portable zip + SHA-256), `qa-windows-arm6
   has no request-level API, so Linux uses navigation policy decisions and an
   injected JS guard, which cannot stop every parser-loaded subresource.
 * No Tor integration and no claim of anonymity. IP address is untouched.
-* The experimental macOS target is not covered by the Linux/Windows QA and
-  privacy probes; Android has no target.
+* The experimental macOS target is not covered by the Linux/Windows measurements
+  and privacy probes; Android has no target.
 * No PDF viewer beyond what the engine renders inline.
-* CI produces portable tarballs for Linux x86_64 and ARM64; no `.deb`, `.rpm`,
+* Linux ships as portable tarballs for x86_64 and ARM64; no `.deb`, `.rpm`,
   Flatpak or AppImage is produced.

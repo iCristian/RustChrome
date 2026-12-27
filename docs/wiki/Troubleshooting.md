@@ -28,7 +28,22 @@ on distro).
 
 **Wayland issues** — run with `GDK_BACKEND=x11` to compare; report which one fails.
 
-## Both
+## macOS (experimental)
+
+**macOS says the app cannot be opened** — it is not notarized, so Gatekeeper blocks copies
+that were downloaded or sent from another Mac. [Build it yourself](Building) instead.
+
+**A shortcut does something else** — several changed, and macOS moves keys such as Cmd+[
+on some keyboard layouts. See the table in
+[`docs/MACOS.md`](https://github.com/RustChrome/RustChrome/blob/development/docs/MACOS.md#shortcuts).
+
+**The packager says it cannot create the output directory** — the folder must not exist
+yet. Choose a new name.
+
+**It does not start** — run `RustChrome.app/Contents/MacOS/rustchrome-macos` from a
+terminal and read the messages.
+
+## Linux and Windows
 
 **It does not start at all** — run it from a terminal and read stderr:
 

@@ -46,7 +46,10 @@ In scope, because it is our code:
 
 * The permission handler, download destination policy, and file naming
   (`crates/rc-windows/src/{downloads,app}.rs`, `src/main.rs`).
-* The navigation gates and the internal-page handling on both shells.
+* The navigation gates and the internal-page handling on every shell.
+* Password handling in the macOS shell (`crates/rc-macos/src/macos/{passwords,keychain}.rs`
+  and `logins.rs`): a password filled, offered or saved for the wrong site, or without the
+  user's consent.
 * The userscript installer and its file handling.
 * The bookmark importer, which reads files produced by other browsers.
 * The storage layer in `crates/rc-core/src/store.rs` — atomic writes, path
@@ -57,7 +60,7 @@ In scope, because it is our code:
 
 Out of scope, because it is not our code:
 
-* Memory-corruption bugs in WebKitGTK or WebView2/Chromium. Report those
+* Memory-corruption bugs in WebKitGTK, WebView2/Chromium or Apple's WebKit. Report those
   upstream; we will ship the update as soon as the distro or Microsoft does.
 * Site-side vulnerabilities.
 * Missing features listed in `docs/QA.md`, and the documented limitations of the
@@ -72,6 +75,9 @@ Out of scope, because it is not our code:
   low-integrity process of our own.
 * Private Session avoids writing browsing data to disk, but the WebView2
   user-data folder still exists with engine caches (`docs/QA.md`, bug 7).
+* The macOS shell is experimental. Its password code has had no outside review, and WebKit
+  stores cookies unencrypted. [`docs/MACOS.md`](docs/MACOS.md#passwords) lists what the
+  protections do not cover.
 * The anti-fingerprinting work reduces uniqueness; it does not provide
   anonymity.
 

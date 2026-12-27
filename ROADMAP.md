@@ -89,6 +89,16 @@ protocol policy that exists on Windows but not on Linux.
 * `rc-core` accepts any registered theme id and repairs unknown values to the
   default. The dead `save_dark`/`.dark`-class path was removed.
 
+## In progress — macOS shell (experimental)
+
+Built from source only; not part of a release.
+
+* Done: a Chrome-style window with a settings panel, find, zoom, printing, page dialogs,
+  pop-ups as tabs, error pages, tracker and cookie blocking, passwords in the Keychain, profiles, and
+  a packager that makes an app, ZIP and DMG.
+* Next: a first CI run on macOS, then a signed and notarized build.
+* After that: an outside review of the password code, and longer filter lists.
+
 ## Next, in rough order
 
 1. **Fix the Linux gaps the QA report found** — per-site permission rules are
@@ -106,8 +116,8 @@ protocol policy that exists on Windows but not on Linux.
 ## Later, if it survives
 
 * Additional Linux packaging: Flatpak, AppImage (no `.deb`/`.rpm`).
-* Expand the experimental macOS WKWebView shell to cover the existing shells'
-  features and privacy protections.
+* The remaining features of the other shells on macOS, such as themes, userscripts and
+  session restore.
 * Android — a different browser, not a port.
 * Optional Tor transport via Arti. Optional, off by default, and never described
   as anonymity.

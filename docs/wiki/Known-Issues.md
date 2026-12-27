@@ -27,6 +27,16 @@ This page is the short version for 0.3.0 beta. The canonical list is
    user-data folder and its caches still exist on disk.
 8. **Bookmarks are flat** — no folders, no drag and drop, no "save as" for export.
 
+## macOS (experimental)
+
+* Browsing history is saved in normal tabs. The built-in tracker list is short.
+* The password code has had no outside review. macOS may ask again for access to a saved
+  password after you rebuild the app.
+* No signed or notarized build, so Gatekeeper blocks the app on other Macs.
+* The macOS CI job is new and has not run yet.
+
+Full list: [`docs/MACOS.md`](https://github.com/RustChrome/RustChrome/blob/development/docs/MACOS.md#known-gaps).
+
 ## Untested
 
 * **No GUI interaction tests.** Nothing clicks a button; a broken menu item would
