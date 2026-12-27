@@ -42,12 +42,17 @@ tabs between windows, and any claim that the browser is "100% secure".
   position. Nothing is rebuilt, so hovering, dragging and VoiceOver are not interrupted.
 * While a tab is dragged, its **neighbours** move in the `NSTabView`. Moving the dragged item
   would take its web view out of the window and interrupt the page.
-* The selected tab and the toolbar are filled with the same translucent colour over one
-  backdrop that blurs what is behind the window.
+* The selected tab and the toolbar are filled with the same translucent colour.
+* On macOS 26 and later the web view fills the window. `obscuredContentInsets` tells WebKit
+  which edges are covered, so the page is laid out clear of the bars and still drawn behind
+  them. Frosted glass over it blurs what scrolls past. Before macOS 26 there is no such
+  property: the page ends at the bars, and they show the desktop.
+* A veil over that glass, light or dark with the theme, keeps text readable. It was chosen for
+  the two hardest cases: a white page in dark mode and a black one in light mode.
 * The address field, find bar and password prompt sit on `NSGlassEffectView` on macOS 26 and
   later, and on `NSVisualEffectView` before that. Both honour Reduce Transparency. Sheets over
   a page are tinted, because the page can have any colour.
-* The settings panel pushes the page aside instead of covering it.
+* The settings panel narrows the page instead of covering its content.
 
 ## Protections
 
@@ -125,6 +130,19 @@ so no code path can mix two. The price is one Dock icon and some memory per open
 
 Rejected: several profiles in one process. Preferences, bookmarks and paths are global to the
 process in `rc-core`, and one missed call would leak data between profiles.
+
+## Language
+
+The English text in the code is the key to a table with the Spanish one. `tr` accepts only
+text that is part of the program (`&'static str`), so a page title or a profile name can never
+be translated by mistake. Tests check that every text has a translation, that none is unused,
+and that the placeholders match.
+
+The choice is also given to macOS and WebKit, through the `AppleLanguages` value of this process
+alone. They read it once, so their own texts change at the next start.
+
+Rejected: Apple's `.strings` files. They are looked up in the app bundle, so the bare binary and
+the tests would have none, and a missing text would only show at run time.
 
 ## Alternatives
 

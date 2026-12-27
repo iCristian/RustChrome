@@ -147,3 +147,19 @@ that never learns about another profile's folder cannot leak into it. An open pr
 Dock icon and some memory. Profiles are local names, never accounts.
 
 Origin: docs/designs/macos-chrome-window.md.
+
+## D20. On macOS the page is drawn behind the bars, and WebKit keeps it readable
+
+People wanted the translucency of Safari with the tabs of Chrome. WebKit's
+`obscuredContentInsets` does this without tricks, but only since macOS 26. Older systems keep
+the earlier window instead of an imitation that would hide part of the page.
+
+Origin: docs/designs/macos-chrome-window.md.
+
+## D21. macOS texts are translated in Rust, with the English text as the key
+
+A table in the code works in the app, in the bare binary and in tests, and a test fails when a
+translation is missing. The cost is that rewording an English text means changing its key too.
+The other shells are in English only.
+
+Origin: docs/designs/macos-chrome-window.md.

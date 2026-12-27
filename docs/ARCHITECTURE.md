@@ -59,7 +59,7 @@ the dashboard — already lives in `rc-core` and is tested there.
 | `macos/tab_strip.rs`, `chrome.rs`, `settings.rs`, `glass.rs`, `dialogs.rs` | macOS tabs; toolbar and menus; settings panel; materials; page dialogs |
 | `macos/privacy.rs`, `passwords.rs`, `keychain.rs`, `favicons.rs` | macOS blocking and site data; password rules; Keychain access; site icons |
 | `macos/profiles.rs`, `macos/cache.rs` | macOS profiles, one process each; the size of their caches |
-| `layout.rs`, `mac_prefs.rs`, `content_rules.rs`, `logins.rs`, `profiles.rs`, `disk.rs` | macOS logic that is tested without a window |
+| `layout.rs`, `mac_prefs.rs`, `content_rules.rs`, `logins.rs`, `profiles.rs`, `disk.rs`, `language.rs`, `spanish.rs` | macOS logic that is tested without a window |
 
 ## Threading and ownership
 

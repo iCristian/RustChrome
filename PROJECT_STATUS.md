@@ -10,7 +10,7 @@ Previous verified snapshot: 2026-12-25 for 0.2.5 (`57346f0`, green CI/QA runs
 51661052934 / 51661053095); 2026-12-19 (`3e41afa`, runs 50514307828 / 50514307866).
 
 macOS, 2026-12-27, one Apple silicon Mac (macOS 27.4, Rust 1.101.0 nightly): `cargo test`
-passes for `rc-core` (57 tests) and `rustchrome-macos` (54 tests), clippy is clean with and
+passes for `rc-core` (57 tests) and `rustchrome-macos` (59 tests), clippy is clean with and
 without `ui-test`, the packager's own 7 tests pass, and every part of the native self-test
 passes, including 18/18 on the privacy probe (2 of them not measurable there). Not checked:
 a universal build, Developer ID signing, notarization, older macOS versions, the Touch ID

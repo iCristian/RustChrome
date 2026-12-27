@@ -138,6 +138,8 @@ panel beside the page.
   account is needed.
 * **Disk space:** settings show each profile's cache and clear it with one click.
 * **Resource usage** of the browser and its page processes, below the page if you want it.
+* **In English and Spanish**, following your Mac or a choice in Settings.
+* **Translucent bars** that show the page scrolling behind them, on macOS 26 and later.
 
 > **It is not the same as the privacy model above.** Normal tabs keep cookies and **save your
 > history to disk** until you clear it. The fingerprint protection runs only in private tabs

@@ -4,7 +4,7 @@ RustChrome for macOS is an experimental browser for macOS 11.3 or later. It is
 written in Rust and uses the system's own AppKit and WebKit (WKWebView). The
 window and the shortcuts follow Chrome; the controls and materials are the Mac's.
 
-![RustChrome on macOS with the settings panel open](screenshot-macos.png)
+![RustChrome on macOS, with the page showing through its translucent bars](screenshot-macos.png)
 
 > **No browser is completely secure, and this one is experimental.** Trackers and
 > third-party cookies are blocked, and passwords are kept in the macOS Keychain. But
@@ -39,9 +39,10 @@ Contents: [Features and shortcuts](#features-and-shortcuts) ·
 * **Resource usage.** A line below the page with the CPU and memory of the browser and
   the WebKit processes that work for it. Turn it on in the ⋮ menu, the View menu or
   Settings. The choice is remembered.
-* **Translucent materials.** The window shows a blurred desktop behind the tabs, toolbar
-  and panels, and uses Liquid Glass on macOS 26 and later. If you turn on **Reduce
-  transparency** in System Settings, it becomes solid.
+* **Translucent bars.** On macOS 26 and later the page scrolls behind the tabs, toolbar,
+  settings panel and status line, and shows through them, blurred. Buttons, the address and
+  the find bar are Liquid Glass. On older systems the bars show the desktop instead. If you
+  turn on **Reduce transparency** in System Settings, they become solid.
 
 The window cannot be narrower than 640 points, or 760 with the settings panel open.
 
@@ -53,14 +54,26 @@ every change applies at once.
 | Section | What you can change |
 | --- | --- |
 | Profile | open the window that manages profiles |
+| Language | same as macOS, English or Spanish; see [Language](#language) |
 | Appearance | theme (same as macOS, light, dark), bookmarks bar, resource usage |
 | Start and search | home page, search engine |
-| Privacy | trackers, ads, third-party cookies, secure connections, fingerprint protection, clearing data |
+| Privacy | trackers, ads, third-party cookies, secure connections, clearing data |
+| Recognising your Mac | whether sites get made-up details of your Mac, and whether to block 3D and calls |
 | Passwords | whether to offer to save them, and the list of saved ones |
 | Pages | default zoom, matching case when finding |
 | Storage | how much space each profile's cache takes, and buttons to clear it |
 
 Changes to blocking and fingerprint protection apply to pages you open or reload afterwards.
+
+### Language
+
+The interface is in English or Spanish. By default it follows the languages in System
+Settings, and falls back to English. A change applies at once to the window, the menus and the
+dialogs, and each profile has its own choice. The window that asks for a profile, and guests,
+use the choice of the profile opened last.
+
+Sites are asked for the chosen language too. That, and the texts that macOS and WebKit supply,
+such as the save dialog and the page's context menu, change when you reopen RustChrome.
 
 ### Profiles
 
@@ -178,9 +191,12 @@ Everything here is on by default unless it says otherwise. You can change it in 
 * **Third-party cookies** are not sent, in addition to WebKit's own tracking prevention.
 * **Secure connections first.** An `http://` address is tried over HTTPS, and plain HTTP
   is used only if that fails. Needs macOS 15.2 or later.
-* **"Hide my device"** makes your Mac look more like others to scripts that try to
-  recognise it. Pages then get UTC as the time zone and English as the language, so it
+* **Recognising your Mac.** Even without cookies, a site can recognise you by details such as
+  the graphics card, time zone and language. **Give sites made-up details** answers with
+  common ones instead. Pages then get UTC as the time zone and English as the language, so it
   runs only in private tabs unless you choose otherwise.
+* **Also block 3D and video calls** (off) removes WebGL and WebRTC in those same tabs. It hides
+  more, but 3D maps, games and calls in the browser stop working there.
 * **Clear cookies and site data on quit** (off).
 * **If a site breaks**, open the site menu and turn off **Block Trackers** for it.
 
@@ -383,6 +399,7 @@ Everything is in `crates/rc-macos/src`.
 | `macos/cache.rs`, `disk.rs` | the size of each profile's cache, and clearing it |
 | `macos/settings.rs` | the settings panel, and the one function that changes a setting |
 | `macos/glass.rs` | translucent materials |
+| `language.rs`, `spanish.rs`, `macos/languages.rs` | the current language; the Spanish texts; telling macOS and WebKit |
 | `macos/privacy.rs` | content rules, fingerprint script, site menu, clearing data |
 | `macos/passwords.rs`, `macos/keychain.rs` | saving and filling passwords; the Keychain |
 | `macos/favicons.rs` | site icons |
@@ -412,6 +429,12 @@ Things to know before changing the code:
   it exactly once.
 * A tab opened by a page must use the configuration WebKit passes in. That is what keeps
   a private session private.
+* Text for people goes through `tr("…")`, or `say!("… {}", value)` when it holds a value. The
+  English text is the key, and its translation goes in `spanish.rs`. A unit test fails if one
+  is missing. Text that stays on screen is written in `chrome::set_texts`, which runs again
+  when the language changes. Messages in the terminal stay in English.
+* The web view fills the window, bars included. For what the user can see of the page, use
+  `Shell::page_area`, not the web view's frame.
 * Change settings through `settings::set`, whoever asks. It saves the value and applies it.
 * Never log a password, and never fill one without `authenticate` and a new origin check.
 * Shared preferences are saved with `Prefs::update`. It changes one key and refuses to replace a
@@ -449,10 +472,11 @@ and close by themselves. CI compiles this test but does not run it. `--snapshots
 saves pictures of the window in light and dark mode.
 
 Its parts run side by side. `--only` with `main`, `protection`,
-`profiles` or `snapshots` runs one.
+`profiles`, `bars` or `snapshots` runs one.
 
 * **main** clicks and drags tabs, and covers the settings panel, shortcuts, find, zoom,
-  pop-ups, private tabs, the error page, dialogs, appearance and downloads. A second run
+  pop-ups, private tabs, the error page, dialogs, appearance and downloads. It switches the
+  language and looks for text left in English or cut off. A second run
   checks that saved data survived a restart. A third checks that "clear on quit" worked.
 * **protection** checks tracker blocking, third-party cookies, clearing one site, passwords
   and the fingerprint script, and that a page cannot pose as another address. It compares
@@ -460,6 +484,9 @@ Its parts run side by side. `--only` with `main`, `protection`,
 * **profiles** opens a profile from the window, then checks that nothing crosses between
   profiles or stays behind after a guest, that a cache can be cleared, and that deleting a
   profile removes all of it.
+* **bars** checks that the page scrolls behind the bars but is laid out clear of them, that the
+  pointer over a bar does not reach the page, and that pages are asked for the saved language.
+  It runs alone, because WebKit follows the pointer only in the window in front.
 
 Bookmarks, history and settings go to a temporary folder, and cookies to a separate WebKit
 store that is deleted afterwards. The password checks save a few made-up logins in your login
@@ -483,6 +510,8 @@ The self-test does not cover these. Use test data, not your own profile.
 * **Privacy.** The built-in tracker list is short. The IP address is not hidden.
 * **Passwords.** No import, sync, generator or passkeys. Multi-step sign-ins may be saved
   without the user name, which you can type in before saving.
+* **Languages.** English and Spanish only. Reasons that come from the system or a library, such
+  as a disk error, can appear in another language.
 * **Missing features.** Address suggestions, custom search engines, userscripts, more than one
   window, moving tabs between windows, and session restore.
 * **Distribution.** No signed or notarized build exists, and there is no update mechanism.
