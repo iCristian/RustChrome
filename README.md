@@ -83,8 +83,9 @@ and hands you a single fresh tab.
 **Linux and Windows: no history file.** The experimental macOS shell does record
 history locally; see [macOS](#macos-experimental).
 
-**Zero telemetry.** No analytics, no crash pings, no update checks, no "anonymous usage
-statistics". The only connections made are the pages you ask for.
+**Zero telemetry.** No analytics, no crash pings, no "anonymous usage statistics". On Linux
+and Windows there are no update checks either: the only connections made are the pages you ask
+for. The macOS app asks GitHub once a day for a new version, and you can turn that off.
 
 ---
 
@@ -139,6 +140,8 @@ panel beside the page.
 * **Disk space:** settings show each profile's cache and clear it with one click.
 * **Resource usage** of the browser and its page processes, below the page if you want it.
 * **In English and Spanish**, following your Mac or a choice in Settings.
+* **Updates** that it looks for once a day and installs only if you agree and the signature is
+  right.
 * **Translucent bars** that show the page scrolling behind them, on macOS 26 and later.
 
 > **It is not the same as the privacy model above.** Normal tabs keep cookies and **save your

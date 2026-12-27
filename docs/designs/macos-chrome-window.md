@@ -144,6 +144,25 @@ alone. They read it once, so their own texts change at the next start.
 Rejected: Apple's `.strings` files. They are looked up in the app bundle, so the bare binary and
 the tests would have none, and a missing text would only show at run time.
 
+## Updates
+
+* The release list comes from GitHub's API in a session without cookies or cache. Only packages
+  under the repository's own download address are considered.
+* The ZIP is signed with ECDSA P-256. macOS verifies it with its Security framework, so there is
+  no cryptography of ours. The public key is in the program.
+* The signature covers the ZIP, and the version inside must be the one offered. An old package
+  with a valid signature therefore cannot pass for a new one.
+* The new app is unpacked beside the old one, and the two change places in one step
+  (`renamex_np`). A failure or a power cut leaves a complete app.
+
+Rejected: the Sparkle framework. It does more, but it would be the first dependency that is not
+Rust, with a helper app to sign and package.
+
+## Buttons
+
+Our own buttons and menus use the system's capsule shape and glass where they exist, and the
+rounded style before that. For buttons on pages, see D23 in [DECISIONS.md](../../DECISIONS.md).
+
 ## Alternatives
 
 * **An encrypted file of our own.** It would need its own key storage and review. The Keychain
@@ -156,7 +175,7 @@ the tests would have none, and a missing text would only show at run time.
 
 ## Testing
 
-`profiles.rs`, `disk.rs`, `layout.rs`, `mac_prefs.rs`, `content_rules.rs`, `logins.rs` and `resources.rs` have unit tests.
+`profiles.rs`, `disk.rs`, `layout.rs`, `mac_prefs.rs`, `content_rules.rs`, `logins.rs`, `resources.rs` and `updates.rs` have unit tests.
 `scripts/macos_ui_test.py` clicks and drags in the real window, and checks blocking, cookies,
-passwords, profiles and the fingerprint script against a local server that answers as two sites.
+passwords, profiles, updates and the fingerprint script against a local server that answers as two sites.
 Touch ID is skipped in that build only, behind the `ui-test` feature.

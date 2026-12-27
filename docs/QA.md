@@ -91,11 +91,12 @@ The privacy probe runs in the local self-test below.
 
 `scripts/macos_ui_test.py` drives the real window and needs an active desktop, so it is a
 local check. CI compiles it but does not run it. It covers the window, private tabs,
-blocking, cookies, passwords, profiles, both languages and clearing on quit. Touch ID, full screen, printing and
+blocking, cookies, passwords, profiles, updates from a local server, both languages and
+clearing on quit. Touch ID, full screen, printing and
 VoiceOver need a person.
 
-Not exercised: a Developer ID signature, notarization and a local universal build. The
-packager supports all three. Other gaps are listed in [MACOS.md](MACOS.md#known-gaps).
+Not exercised: a Developer ID signature, notarization, a local universal build, and an update
+from a real GitHub release. Other gaps are listed in [MACOS.md](MACOS.md#known-gaps).
 
 Changed in `rc-core`, which every shell shares, while working on macOS:
 

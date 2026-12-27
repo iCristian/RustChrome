@@ -91,6 +91,13 @@ None currently tracked.
 17. **Password code needs an outside review.** `macos/passwords.rs` and `macos/keychain.rs`
     were reviewed within the project only.
 
+18. **The update key has a single holder.** Whoever has the private key can sign an update for
+    every macOS copy, and there is no way to replace or revoke it except a new version signed
+    with the old key. `macos/updates.rs` has had no outside review either.
+
+19. **The style of plain buttons uses a private WebKit class.** `_WKUserStyleSheet` is checked
+    before use. If Apple removes it, those buttons look old again and nothing else changes.
+
 ## Interactive test harness — VERIFIED (real-runner, 2026-11-27)
 
 `shell_tests::clicking_buttons_changes_state_when_a_display_exists` builds the

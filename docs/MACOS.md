@@ -54,6 +54,7 @@ every change applies at once.
 | Section | What you can change |
 | --- | --- |
 | Profile | open the window that manages profiles |
+| Version and updates | the version you have, a button to check for a new one, and the daily check; see [Updates](#updates) |
 | Language | same as macOS, English or Spanish; see [Language](#language) |
 | Appearance | theme (same as macOS, light, dark), bookmarks bar, resource usage |
 | Start and search | home page, search engine |
@@ -64,6 +65,28 @@ every change applies at once.
 | Storage | how much space each profile's cache takes, and buttons to clear it |
 
 Changes to blocking and fingerprint protection apply to pages you open or reload afterwards.
+
+### Updates
+
+Once a day, RustChrome looks on GitHub for a new version. If there is one, it asks whether to
+**Update**, wait until **Later**, or **Skip This Version**. Nothing is downloaded before you
+agree. You can keep browsing during the update, and the new version starts when you restart
+RustChrome.
+
+**Settings > Version and updates** shows your version and has the button **Check for
+Updates**, which is also in the RustChrome menu. Turn off **Look for new versions daily** to
+check only by hand. Guest windows never check by themselves.
+
+* The request goes to `api.github.com`. GitHub sees your IP address, as any site does. The
+  request carries no cookies, version or system details.
+* An update is installed only if it was signed with the project's own key and is the version
+  you were offered. Otherwise the app you have stays as it was.
+* RustChrome must be in a folder you can write to, such as Applications.
+* After an update, macOS may ask again whether RustChrome may use a
+  [saved password](#passwords).
+
+**No macOS version has been published yet**, so for now the check finds nothing. The bare
+binary cannot replace itself; it opens the releases page instead.
 
 ### Language
 
@@ -178,6 +201,9 @@ Cmd+D used to save a bookmark. It now also removes one that is already saved.
   whether to support dark mode; RustChrome does not change their colours. It also
   leaves WebKit's user agent alone, so a site may send a different page than it
   sends to Safari.
+* **Buttons on web pages.** When a site sets only a button's background or border, WebKit
+  draws the rest in an old style, with square corners and a raised edge. RustChrome gives those
+  buttons round corners and a flat edge. Anything the site itself sets wins.
 
 ## Privacy and data
 
@@ -220,6 +246,7 @@ that variable is set.
 | Sites where blocking is off | `shields.json` and `macos-rules` in the data folder | read and written | read only |
 | Icons of bookmarked sites | `macos-icons` in the data folder | read and written | not used |
 | Names and colours of profiles | `macos-profiles.json` in the data folder | shared | shared |
+| When updates were last checked, and the version you skipped | `macos-updates.json` in the data folder | shared | shared |
 | Passwords | the macOS Keychain | saved when you agree | can be filled, never saved |
 | Cache | `~/Library/Caches`, or the profile's WebKit store | kept | kept in memory only |
 | Cookies and other website data | WebKit's own store, in `~/Library/WebKit` | kept | kept in memory only |
@@ -280,7 +307,7 @@ What does not:
 * Malware running under your account, or someone using your unlocked Mac.
 * A password you type into a fake site yourself.
 
-**After you rebuild the app**, macOS may ask again whether RustChrome may use a saved
+**After you rebuild or update the app**, macOS may ask again whether RustChrome may use a saved
 password. An ad hoc signature changes with every build, so macOS sees a different app.
 
 The reasons behind these rules are in
@@ -320,6 +347,7 @@ The output folder must not exist yet. The packager does its own release build, i
 | `--universal` | build for Apple silicon and Intel; the default is this Mac's processor only |
 | `--sign IDENTITY` | sign with a Developer ID Application certificate; the default is an ad hoc signature |
 | `--notarize PROFILE` | send the app and the DMG to Apple for notarization and attach the result; needs `--sign` |
+| `--update-key FILE` | sign the ZIP with this private key, so that installed copies accept it as an update; see [Publishing an update](#publishing-an-update) |
 | `--help` | show the options |
 
 `RUSTCHROME_BUILD_NUMBER` sets the build number (`CFBundleVersion`). It may contain
@@ -342,6 +370,7 @@ rustup target add aarch64-apple-darwin x86_64-apple-darwin
 | `RustChrome-<version>-macos-<arch>.zip` | the app, zipped |
 | `RustChrome-<version>-macos-<arch>.dmg` | a disk image with the app and a link to Applications |
 | the same two names with `.sha256` | checksums; check them with `shasum -a 256 -c <file>` |
+| `RustChrome-<version>-macos-<arch>.zip.sig` | the update signature, only with `--update-key` |
 
 The packager replaces your home folder's path with `~` in the program, so that the app does
 not carry your user name.
@@ -377,6 +406,36 @@ is notarized before the ZIP and DMG are made, so both contain the finished app.
 **Not tried yet:** Developer ID signing, notarization and `--universal` have not been
 run locally.
 
+### Publishing an update
+
+Installed copies look at the releases of the repository named by `REPOSITORY` in
+`crates/rc-macos/src/updates.rs`. To offer them a new version:
+
+1. Raise `version` in `crates/rc-macos/Cargo.toml`.
+2. Package it with the private key, kept outside the repository:
+
+   ```sh
+   ./target/package-macos target/macos-release --update-key PATH/TO/update-key.pem
+   ```
+
+3. Create a GitHub release and attach the ZIP and its `.zip.sig`, without renaming them.
+
+Drafts, pre-releases, and releases without both files are ignored. A copy takes the package for
+its own processor, or the universal one.
+
+**Keep the private key secret and backed up.** Whoever has it can sign an update that every
+copy accepts. If it is lost, existing copies cannot update by themselves again. Never put it in
+the repository or in CI logs. This signature is separate from Apple's: without a Developer ID,
+Gatekeeper still blocks the first download on other Macs.
+
+A fork needs its own key and its own `REPOSITORY`. Create a key, then put the second command's
+output in `PUBLIC_KEY`. The packager refuses a key that does not match it.
+
+```sh
+(umask 077; openssl ecparam -name prime256v1 -genkey -noout -out update-key.pem)
+openssl ec -in update-key.pem -pubout -outform DER | tail -c 65 | xxd -p -c 65
+```
+
 ### Making it the default browser
 
 The app tells macOS that it can open `http` and `https` links. Move `RustChrome.app` to
@@ -398,9 +457,10 @@ Everything is in `crates/rc-macos/src`.
 | `macos/profiles.rs`, `profiles.rs` | the profiles window and menu; the list of profiles and which one starts |
 | `macos/cache.rs`, `disk.rs` | the size of each profile's cache, and clearing it |
 | `macos/settings.rs` | the settings panel, and the one function that changes a setting |
+| `macos/updates.rs`, `updates.rs` | asking, checking and installing; which release is newer and when to look |
 | `macos/glass.rs` | translucent materials |
 | `language.rs`, `spanish.rs`, `macos/languages.rs` | the current language; the Spanish texts; telling macOS and WebKit |
-| `macos/privacy.rs` | content rules, fingerprint script, site menu, clearing data |
+| `macos/privacy.rs` | content rules, fingerprint script, the style of plain buttons, site menu, clearing data |
 | `macos/passwords.rs`, `macos/keychain.rs` | saving and filling passwords; the Keychain |
 | `macos/favicons.rs` | site icons |
 | `macos/dialogs.rs` | `alert`, `confirm`, `prompt` and file inputs |
@@ -437,6 +497,8 @@ Things to know before changing the code:
   `Shell::page_area`, not the web view's frame.
 * Change settings through `settings::set`, whoever asks. It saves the value and applies it.
 * Never log a password, and never fill one without `authenticate` and a new origin check.
+* Never install a package before `is_signed` accepts it, and keep the test overrides behind the
+  `ui-test` feature.
 * Shared preferences are saved with `Prefs::update`. It changes one key and refuses to replace a
   file it cannot read.
 * A damaged bookmark or history file is reported. New entries are not written over it.
@@ -472,7 +534,7 @@ and close by themselves. CI compiles this test but does not run it. `--snapshots
 saves pictures of the window in light and dark mode.
 
 Its parts run side by side. `--only` with `main`, `protection`,
-`profiles`, `bars` or `snapshots` runs one.
+`profiles`, `updates`, `bars` or `snapshots` runs one.
 
 * **main** clicks and drags tabs, and covers the settings panel, shortcuts, find, zoom,
   pop-ups, private tabs, the error page, dialogs, appearance and downloads. It switches the
@@ -484,8 +546,11 @@ Its parts run side by side. `--only` with `main`, `protection`,
 * **profiles** opens a profile from the window, then checks that nothing crosses between
   profiles or stays behind after a guest, that a cache can be cleared, and that deleting a
   profile removes all of it.
+* **updates** offers a small test app from the local server. Packages that were changed, signed
+  with another key, too old or missing must be refused, and a good one must replace the app.
 * **bars** checks that the page scrolls behind the bars but is laid out clear of them, that the
-  pointer over a bar does not reach the page, and that pages are asked for the saved language.
+  pointer over a bar does not reach the page, that pages are asked for the saved language, and
+  that plain buttons on pages get round corners.
   It runs alone, because WebKit follows the pointer only in the window in front.
 
 Bookmarks, history and settings go to a temporary folder, and cookies to a separate WebKit
@@ -503,6 +568,7 @@ The self-test does not cover these. Use test data, not your own profile.
 * Choose one file, then several, in a file input.
 * Open the packaged app from Finder, and from a link in another app while it is closed.
 * Set it as the default browser.
+* Update the packaged app from a real release, and restart it from the message.
 * Use the window with VoiceOver.
 
 ## Known gaps
@@ -514,7 +580,8 @@ The self-test does not cover these. Use test data, not your own profile.
   as a disk error, can appear in another language.
 * **Missing features.** Address suggestions, custom search engines, userscripts, more than one
   window, moving tabs between windows, and session restore.
-* **Distribution.** No signed or notarized build exists, and there is no update mechanism.
+* **Distribution.** No signed or notarized build exists. No release for macOS exists either, so
+  updating from GitHub has only been tested against a local server.
 * **Testing.** CI has not run on macOS yet. VoiceOver, long sessions, older macOS
   versions, Intel Macs and a range of real websites have not been tested systematically.
   There has been no independent security review.

@@ -59,7 +59,8 @@ the dashboard — already lives in `rc-core` and is tested there.
 | `macos/tab_strip.rs`, `chrome.rs`, `settings.rs`, `glass.rs`, `dialogs.rs` | macOS tabs; toolbar and menus; settings panel; materials; page dialogs |
 | `macos/privacy.rs`, `passwords.rs`, `keychain.rs`, `favicons.rs` | macOS blocking and site data; password rules; Keychain access; site icons |
 | `macos/profiles.rs`, `macos/cache.rs` | macOS profiles, one process each; the size of their caches |
-| `layout.rs`, `mac_prefs.rs`, `content_rules.rs`, `logins.rs`, `profiles.rs`, `disk.rs`, `language.rs`, `spanish.rs` | macOS logic that is tested without a window |
+| `macos/updates.rs` | macOS updates: asking, checking the signature, replacing the app |
+| `layout.rs`, `mac_prefs.rs`, `content_rules.rs`, `logins.rs`, `profiles.rs`, `disk.rs`, `language.rs`, `spanish.rs`, `updates.rs` | macOS logic that is tested without a window |
 
 ## Threading and ownership
 
@@ -93,6 +94,7 @@ back in. Observers are added and removed in one pair of functions, `attach_tab` 
 | `shields.json` | sites where blocking is off |
 | `macos-history.jsonl` | macOS only: visits in normal tabs |
 | `macos-settings.json` | macOS only: settings the other shells do not have |
+| `macos-updates.json` | macOS only: when updates were last checked, and the version skipped |
 | `macos-profiles.json`, `profiles/<id>/` | macOS only: the list of profiles; one data directory for each |
 | `macos-rules/`, `macos-icons/` | macOS only: compiled blocking rules; icons of bookmarked sites |
 | `userscripts/` | `.js` files injected at document start |

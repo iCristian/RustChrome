@@ -17,6 +17,9 @@ The experimental macOS shell works differently, so the claims under
   your Mac's password.
 * **Profiles** keep all of this apart from each other. Guest windows keep it in memory only.
 * **Private tabs** keep site data in memory and write no history. Downloads stay on disk.
+* **Update check:** once a day the app asks `api.github.com` for the list of releases, without
+  cookies, version or system details. GitHub sees your IP address. You can turn it off in
+  Settings, and guest windows never do it by themselves.
 
 What was checked, on one Apple silicon Mac with the native self-test against a local server:
 blocking of images and scripts, the per-site switch, third-party cookies, clearing one site,

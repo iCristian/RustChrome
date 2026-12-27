@@ -50,6 +50,8 @@ In scope, because it is our code:
 * Password handling in the macOS shell (`crates/rc-macos/src/macos/{passwords,keychain}.rs`
   and `logins.rs`): a password filled, offered or saved for the wrong site, or without the
   user's consent.
+* Updates in the macOS shell (`crates/rc-macos/src/macos/updates.rs` and `updates.rs`): a
+  package installed without the project's signature, without consent, or older than the app.
 * The userscript installer and its file handling.
 * The bookmark importer, which reads files produced by other browsers.
 * The storage layer in `crates/rc-core/src/store.rs` — atomic writes, path

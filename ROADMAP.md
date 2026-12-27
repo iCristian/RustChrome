@@ -95,8 +95,9 @@ Built from source only; not part of a release.
 
 * Done: a Chrome-style window with a settings panel, find, zoom, printing, page dialogs,
   pop-ups as tabs, error pages, tracker and cookie blocking, passwords in the Keychain, profiles,
-  an interface in English and Spanish, and a packager that makes an app, ZIP and DMG.
-* Next: a first CI run on macOS, then a signed and notarized build.
+  an interface in English and Spanish, signed updates from GitHub, and a packager that makes an app, ZIP and DMG.
+* Next: a first CI run on macOS, a first release for the updater to find, then a signed and
+  notarized build.
 * After that: an outside review of the password code, and longer filter lists.
 
 ## Next, in rough order

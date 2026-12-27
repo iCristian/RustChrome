@@ -163,3 +163,20 @@ translation is missing. The cost is that rewording an English text means changin
 The other shells are in English only.
 
 Origin: docs/designs/macos-chrome-window.md.
+
+## D22. The macOS app updates itself, with a signature of the project's own
+
+It asks GitHub once a day and installs nothing without a yes. The app has no Developer ID, so
+Apple's signature cannot prove who made a package, and a checksum beside the download would
+prove nothing if the GitHub account were taken over. A key kept outside GitHub does. This is an
+exception to "no update checks", which still holds for the other shells, and it can be turned off.
+
+Origin: docs/designs/macos-chrome-window.md.
+
+## D23. Plain buttons on pages get round corners, below any rule of the page
+
+WebKit falls back to a square, raised button when a site sets only its background or border. A
+style sheet at user level changes that fallback, and every rule of the site still wins. It needs
+a private class, because a style added by script would have the rank of the site's own.
+
+Origin: docs/designs/macos-chrome-window.md.
