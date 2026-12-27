@@ -401,7 +401,11 @@ pub fn host_of(url: &str) -> Option<String> {
         .rsplit_once('@')
         .map(|(_, h)| h)
         .unwrap_or(authority);
-    let host = host_port.split(':').next().unwrap_or("");
+    // An IPv6 host is bracketed and contains colons of its own.
+    let host = match host_port.find(']') {
+        Some(end) if host_port.starts_with('[') => &host_port[..=end],
+        _ => host_port.split(':').next().unwrap_or(""),
+    };
     if host.is_empty() {
         None
     } else {
@@ -591,5 +595,7 @@ mod tests {
             Some("example.com".into())
         );
         assert_eq!(host_of("about:blank"), None);
+        assert_eq!(host_of("http://[::1]:8080/a"), Some("[::1]".into()));
+        assert_eq!(host_of("http://[FE80::1]/"), Some("[fe80::1]".into()));
     }
 }

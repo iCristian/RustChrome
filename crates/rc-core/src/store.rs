@@ -122,6 +122,24 @@ impl Prefs {
         write_atomic(&Self::path(), s.as_bytes())
     }
 
+    /// Change one setting on disk and return the result. Unlike `load` followed by
+    /// `save`, this refuses to replace a file it could not parse, which would
+    /// silently reset every other setting.
+    pub fn update(key: &str, value: &serde_json::Value) -> std::io::Result<Self> {
+        Self::update_at(&Self::path(), key, value)
+    }
+
+    fn update_at(path: &Path, key: &str, value: &serde_json::Value) -> std::io::Result<Self> {
+        let mut prefs: Prefs = match std::fs::read_to_string(path) {
+            Ok(text) => serde_json::from_str(&text)?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Self::default(),
+            Err(error) => return Err(error),
+        };
+        prefs.set_json(key, value);
+        write_atomic(path, serde_json::to_string_pretty(&prefs)?.as_bytes())?;
+        Ok(prefs)
+    }
+
     /// Resolve a search template, honouring custom engines.
     pub fn template_for(&self, id: &str) -> String {
         crate::features::resolve_template(id, &self.engines)
@@ -326,6 +344,21 @@ pub fn sanitize_filename(raw: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn update_changes_one_key_and_never_replaces_a_broken_file() {
+        let path = std::env::temp_dir().join(format!("rc-prefs-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        Prefs::update_at(&path, "engine", &serde_json::json!("ddg")).unwrap();
+        let prefs = Prefs::update_at(&path, "show_bookmarks", &serde_json::json!(false)).unwrap();
+        assert_eq!(prefs.engine, "ddg");
+        assert!(!prefs.show_bookmarks);
+
+        std::fs::write(&path, "{broken").unwrap();
+        assert!(Prefs::update_at(&path, "engine", &serde_json::json!("bing")).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{broken");
+        std::fs::remove_file(&path).unwrap();
+    }
 
     #[test]
     fn prefs_roundtrip_keeps_unrelated_keys() {

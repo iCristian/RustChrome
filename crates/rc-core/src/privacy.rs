@@ -8,6 +8,7 @@
 //!   coerced; WebRTC stays usable unless the user picks Strict),
 //! * never claim anonymity. These are mitigations, not Tor.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// A random value drawn once per browser session. It keys the canvas noise, so
@@ -22,7 +23,12 @@ impl SessionSeed {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos() as u64)
             .unwrap_or(0x9e37_79b9_7f4a_7c15);
+        // The clock can return the same value twice in a row (it ticks once per
+        // microsecond on macOS), so a counter keeps consecutive seeds apart.
+        static DRAWS: AtomicU64 = AtomicU64::new(0);
+        let draw = DRAWS.fetch_add(1, Ordering::Relaxed);
         let mut x = nanos ^ ((std::process::id() as u64) << 32);
+        x = x.wrapping_add(draw.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         x ^= x >> 33;
         x = x.wrapping_mul(0xff51_afd7_ed55_8ccd);
         x ^= x >> 29;
@@ -314,6 +320,10 @@ mod tests {
         let b = SessionSeed::new();
         assert_eq!(a.0 % 2, 1);
         assert_ne!(a.0, b.0, "two sessions must not share a canvas seed");
+        // Enough draws to land several in one clock tick.
+        for _ in 0..1000 {
+            assert_ne!(SessionSeed::new().0, SessionSeed::new().0);
+        }
     }
 
     #[test]

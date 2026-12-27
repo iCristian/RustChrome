@@ -13,6 +13,16 @@ pub mod store;
 pub mod themes;
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
+
+static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Use another data directory for the rest of this process. The macOS shell calls
+/// this once at startup, for profiles.
+pub fn set_data_dir(dir: PathBuf) {
+    let set = DATA_DIR.set(dir);
+    assert!(set.is_ok(), "the data directory is already set");
+}
 
 /// Search engines offered in Settings. `(id, label, template)`, `{q}` is the
 /// already percent-encoded query.
@@ -134,7 +144,9 @@ pub fn is_allowed_navigation(url: &str) -> bool {
 /// Windows: `%LOCALAPPDATA%\RustChrome`
 /// Unix:    `$XDG_DATA_HOME/rustchrome` (or `~/.local/share/rustchrome`)
 pub fn data_dir() -> PathBuf {
-    let dir = if cfg!(windows) {
+    let dir = if let Some(dir) = DATA_DIR.get() {
+        dir.clone()
+    } else if cfg!(windows) {
         std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("APPDATA").map(PathBuf::from))
