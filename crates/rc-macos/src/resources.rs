@@ -96,18 +96,21 @@ impl Monitor {
 }
 
 pub fn label(usage: &Usage, complete: bool) -> String {
-    let megabytes = |bytes: u64| bytes as f64 / 1_048_576.0;
+    use crate::language::{say, tr};
+    let megabytes = |bytes: u64| format!("{:.0}", bytes as f64 / 1_048_576.0);
     let cpu = usage
         .cpu
-        .map_or_else(|| "measuring…".into(), |value| format!("{value:.1}%"));
+        .map_or_else(|| tr("measuring…").into(), |value| format!("{value:.1}%"));
     if !complete {
-        return format!(
-            "CPU {cpu}    Memory {:.0} MB (browser only)",
+        return say!(
+            "CPU {}    Memory {} MB (browser only)",
+            cpu,
             megabytes(usage.browser)
         );
     }
-    format!(
-        "CPU {cpu}    Memory {:.0} MB (browser {:.0}, pages {:.0})    {} processes",
+    say!(
+        "CPU {}    Memory {} MB (browser {}, pages {})    {} processes",
+        cpu,
         megabytes(usage.browser + usage.helpers),
         megabytes(usage.browser),
         megabytes(usage.helpers),

@@ -11,7 +11,7 @@ unsafe fn host(frame: id) -> String {
     let host: id = msg_send![origin, host];
     text(host)
         .filter(|host| !host.is_empty())
-        .unwrap_or_else(|| "This page".into())
+        .unwrap_or_else(|| tr("This page").into())
 }
 
 /// Show a dialog for `view`. Returns `None` when it was cancelled or blocked,
@@ -38,13 +38,13 @@ unsafe fn ask(
     let _: () = msg_send![tabs, selectTabViewItem: item];
 
     let alert: id = msg_send![class!(NSAlert), new];
-    let title = string(&format!("{} says", host(frame)));
+    let title = string(&say!("{} says", host(frame)));
     let _: () = msg_send![alert, setMessageText: title];
     let _: () = msg_send![title, release];
     if message != nil {
         let _: () = msg_send![alert, setInformativeText: message];
     }
-    for (label, shown) in [("OK", true), ("Cancel", cancellable)] {
+    for (label, shown) in [(tr("OK"), true), (tr("Cancel"), cancellable)] {
         if shown {
             let label = string(label);
             let _: id = msg_send![alert, addButtonWithTitle: label];
@@ -52,7 +52,7 @@ unsafe fn ask(
         }
     }
     if repeated {
-        let label = string("Don’t allow this page to show more dialogs");
+        let label = string(tr("Don’t allow this page to show more dialogs"));
         let _: () = msg_send![alert, setShowsSuppressionButton: YES];
         let button: id = msg_send![alert, suppressionButton];
         let _: () = msg_send![button, setTitle: label];

@@ -6,12 +6,14 @@ mod disk;
 mod downloads;
 mod error_page;
 mod history;
+mod language;
 mod layout;
 mod logins;
 mod mac_prefs;
 mod navigation;
 #[cfg(any(target_os = "macos", test))]
 mod profiles;
+mod spanish;
 mod tabs;
 mod zoom;
 

@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::language::Choice;
+
 pub const DEFAULT_HOME: &str = "https://www.google.com/";
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
@@ -32,6 +34,7 @@ pub enum Fingerprint {
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
 pub struct MacPrefs {
+    pub language: Choice,
     pub appearance: Appearance,
     pub home: String,
     pub show_resources: bool,
@@ -47,6 +50,7 @@ pub struct MacPrefs {
 impl Default for MacPrefs {
     fn default() -> Self {
         Self {
+            language: Choice::System,
             appearance: Appearance::System,
             home: DEFAULT_HOME.into(),
             show_resources: false,
@@ -79,6 +83,11 @@ pub fn load() -> MacPrefs {
         eprintln!("RustChrome: could not read macos-settings.json: {error}");
         MacPrefs::default()
     })
+}
+
+/// The language of a profile that is not the open one.
+pub fn language_in(folder: &Path) -> Choice {
+    read(&folder.join("macos-settings.json")).map_or(Choice::System, |prefs| prefs.language)
 }
 
 pub fn update(change: impl FnOnce(&mut MacPrefs)) -> io::Result<MacPrefs> {

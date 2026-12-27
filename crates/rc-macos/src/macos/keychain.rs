@@ -64,7 +64,7 @@ fn check(status: i32) -> Result<(), String> {
         if message != nil {
             let _: () = msg_send![message, release];
         }
-        Err(result.unwrap_or_else(|| format!("Keychain error {status}")))
+        Err(result.unwrap_or_else(|| say!("Keychain error {}", status)))
     }
 }
 
@@ -179,7 +179,7 @@ pub unsafe fn password(login: &Login) -> Result<String, String> {
         std::slice::from_raw_parts(bytes, length).to_vec()
     };
     let _: () = msg_send![data, release];
-    String::from_utf8(value).map_err(|_| "The saved password is damaged.".into())
+    String::from_utf8(value).map_err(|_| tr("The saved password is damaged.").into())
 }
 
 pub unsafe fn delete(login: &Login) -> Result<(), String> {

@@ -1,5 +1,7 @@
 //! The local page shown when a navigation fails.
 
+use crate::language::tr;
+
 /// Its address. No page can open it, and no site shares its origin.
 pub const ADDRESS: &str = "rustchrome-error://page/";
 
@@ -22,20 +24,27 @@ pub fn is_failure(domain: &str, code: isize) -> bool {
 
 pub fn html(url: &str, reason: &str) -> String {
     let link = if crate::navigation::is_web(url) {
-        format!(r#"<p><a href="{}">Try again</a></p>"#, escape(url))
+        format!(
+            r#"<p><a href="{}">{}</a></p>"#,
+            escape(url),
+            escape(tr("Try again"))
+        )
     } else {
         String::new()
     };
     format!(
-        r#"<!doctype html><html lang="en"><head><meta charset="utf-8">
+        r#"<!doctype html><html lang="{}"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<title>Page not available</title><style>
+<title>{}</title><style>
 :root{{color-scheme:light dark}}
 body{{font:15px -apple-system,sans-serif;max-width:34em;margin:20vh auto 0;padding:0 2em;text-align:center}}
 h1{{font-size:22px;font-weight:600}}
 p{{overflow-wrap:anywhere;opacity:.75}}
-</style></head><body><h1>RustChrome can’t open this page</h1>
+</style></head><body><h1>{}</h1>
 <p>{}</p><p>{}</p>{link}</body></html>"#,
+        crate::language::current().code(),
+        escape(tr("Page not available")),
+        escape(tr("RustChrome can’t open this page")),
         escape(reason),
         escape(url),
     )

@@ -63,6 +63,32 @@ pass.addEventListener('input', () => document.title = user.value + ' / ' + pass.
 </script>"""
 
 
+# Reports the size that the page can lay itself out in.
+UNDER_BARS_PAGE = """<!doctype html><meta name="viewport" content="width=device-width">
+<style>body { height: 5000px; margin: 0 } #bar { position: fixed; top: 0; height: 9px }</style>
+<div id="bar">.</div><script>
+const report = () => document.title =
+  `${root.clientWidth}x${root.clientHeight} top ${bar.getBoundingClientRect().top}`;
+const root = document.documentElement;
+onresize = report; onload = report;
+</script>"""
+
+# Colours to scroll under the bars.
+GALLERY_PAGE = """<title>Gallery</title><meta name="color-scheme" content="light dark">
+<style>body { margin: 0; font: 20px system-ui }
+main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 12px }
+div { height: 190px; border-radius: 12px; padding: 16px; color: white }</style>
+<main></main><script>
+for (let i = 0; i < 60; i++) {
+  const card = document.createElement('div');
+  card.style.background = `linear-gradient(45deg, hsl(${i * 47} 80% 45%), hsl(${i * 47 + 60} 85% 60%))`;
+  card.textContent = `Picture ${i + 1}`;
+  document.querySelector('main').append(card);
+}
+onload = () => scrollTo(0, 330);
+</script>"""
+
+
 def icon():
     """A 16x16 PNG with a blue square."""
 
@@ -140,6 +166,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.page(os.urandom(300_000).hex(), [("Cache-Control", "max-age=3600")])
         elif path == "/stall":
             time.sleep(15)  # a site that never answers
+        elif path == "/gallery":
+            self.page(GALLERY_PAGE)
+        elif path == "/under-bars":
+            self.page(UNDER_BARS_PAGE)
         elif path == "/login":
             self.page(LOGIN_PAGE)
         elif path == "/appearance":
@@ -192,7 +222,7 @@ def main():
     parser.add_argument("--snapshots", type=Path, help="save window images here")
     parser.add_argument(
         "--only",
-        choices=["main", "protection", "profiles", "snapshots"],
+        choices=["main", "protection", "profiles", "bars", "snapshots"],
         help="run one part; without it, all of them run side by side",
     )
     options = parser.parse_args()
@@ -226,6 +256,7 @@ def main():
                 "RUSTCHROME_START_URL": f"http://127.0.0.1:{server.server_port}/",
                 "RUSTCHROME_UI_SELFTEST": "1",
                 "RUSTCHROME_TEST_STORE": identity.read_text(),
+                "RUSTCHROME_TEST_LANGUAGE": "en",
                 **extra,
             }
 
@@ -312,6 +343,15 @@ def main():
                 and step("delete", "--profile", "default")
             )
 
+        def bars():
+            """WebKit follows the pointer only in the window in front, so nothing
+            else may run beside this."""
+            settings = environment("bars", RUSTCHROME_BARS_TEST="1")
+            data = Path(settings["XDG_DATA_HOME"]) / "rustchrome"
+            data.mkdir()
+            (data / "macos-settings.json").write_text('{"language": "es"}')
+            return run("language of pages, page behind the bars", settings)
+
         def snapshot(name, appearance, **extra):
             image = options.snapshots.resolve() / f"macos-{name}.png"
             return run(
@@ -334,21 +374,31 @@ def main():
                     if options.only in (None, name)
                 ]
                 passed = [job.result() for job in jobs]
+                if options.only in (None, "bars"):
+                    passed.append(bars())
                 # Not beside the main part, whose clicks need the window in front.
                 if options.snapshots and options.only in (None, "snapshots"):
                     options.snapshots.mkdir(parents=True, exist_ok=True)
-                    settings = {"RUSTCHROME_UI_TEST_SNAPSHOT_SETTINGS": "1"}
+                    settings = {"RUSTCHROME_UI_TEST_SNAPSHOT_SETTINGS": "0"}
                     private = {"RUSTCHROME_UI_TEST_SNAPSHOT_PRIVATE": "1"}
                     register(environment("profiles-window"), "Personal", "Work", "Studies")
                     choice = {"RUSTCHROME_UI_TEST_SNAPSHOT_PROFILES": "1"}
                     register(environment("storage"), "Personal", "Work", "Studies")
-                    storage = {"RUSTCHROME_UI_TEST_SNAPSHOT_SETTINGS": "end"}
+                    storage = {"RUSTCHROME_UI_TEST_SNAPSHOT_SETTINGS": "9999"}
+                    spanish = {
+                        "RUSTCHROME_TEST_LANGUAGE": "es-CL",
+                        "RUSTCHROME_UI_TEST_SNAPSHOT_SETTINGS": "640",
+                    }
+                    scrolled = {"RUSTCHROME_UI_TEST_SNAPSHOT_SCROLLED": "1"}
                     # One at a time: windows that open together end up half drawn.
                     passed += [
                         snapshot("light", "light"),
                         snapshot("dark", "dark"),
+                        snapshot("scrolled-light", "light", **scrolled),
+                        snapshot("scrolled-dark", "dark", **scrolled),
                         snapshot("private", "dark", **private),
                         snapshot("settings", "light", **settings),
+                        snapshot("spanish", "light", **spanish),
                         snapshot("profiles-window", "light", **choice),
                         snapshot("storage", "dark", **storage),
                     ]

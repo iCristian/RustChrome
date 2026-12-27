@@ -315,7 +315,7 @@ pub unsafe fn new_tab_view(controller: id, item: id) -> id {
     let close = symbol_button(
         rect(0.0, 0.0, 18.0, 18.0),
         "xmark",
-        "Close Tab",
+        "",
         view,
         sel!(closeClicked:),
     );
@@ -422,20 +422,15 @@ pub unsafe fn refresh(this: &Object) {
         let title: id = msg_send![item, label];
         let label: id = *(*view).get_ivar("label");
         let _: () = msg_send![label, setStringValue: title];
-        let colour: id = if index == selected {
-            msg_send![class!(NSColor), labelColor]
-        } else {
-            msg_send![class!(NSColor), secondaryLabelColor]
-        };
-        let _: () = msg_send![label, setTextColor: colour];
         let _: () = msg_send![view, setToolTip: title];
         let _: () = msg_send![view, setAccessibilityLabel: title];
         let value: id = msg_send![class!(NSNumber), numberWithBool:
             if index == selected { YES } else { NO }];
         let _: () = msg_send![view, setAccessibilityValue: value];
         let close: id = *(*view).get_ivar("close");
-        let name = string(&format!("Close tab: {}", text(title).unwrap_or_default()));
+        let name = string(&say!("Close tab: {}", text(title).unwrap_or_default()));
         let _: () = msg_send![close, setAccessibilityLabel: name];
+        let _: () = msg_send![close, setToolTip: name];
         let _: () = msg_send![name, release];
         let icon: id = *(*view).get_ivar("icon");
         let _: () = msg_send![icon, setImage: favicons::for_tab(this, page)];
@@ -502,14 +497,14 @@ pub unsafe fn install(content: id, controller: id, width: f64) {
     let search = symbol_button(
         rect(0.0, 0.0, 26.0, 26.0),
         "chevron.down",
-        "Search Tabs",
+        "",
         controller,
         sel!(showTabList:),
     );
     let plus = symbol_button(
         rect(0.0, 0.0, 26.0, 26.0),
         "plus",
-        "New Tab",
+        "",
         controller,
         sel!(newTab:),
     );

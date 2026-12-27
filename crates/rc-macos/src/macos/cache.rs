@@ -91,11 +91,11 @@ pub unsafe fn clear(profile: &str, done: impl Fn(Result<(), String>) + 'static) 
     // Hold the profile, so that nobody opens it while its files go.
     let _claim = match list::claim(&list::folder(&profiles::root(), profile)) {
         Ok(Ok(claim)) => claim,
-        Ok(Err(_)) => return done(Err("It is open in another window.".into())),
+        Ok(Err(_)) => return done(Err(tr("It is open in another window.").into())),
         Err(error) => return done(Err(error.to_string())),
     };
     let Some(folder) = folder(profile) else {
-        return done(Err("The cache was not found.".into()));
+        return done(Err(tr("The cache was not found.").into()));
     };
     done(match std::fs::remove_dir_all(folder) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),

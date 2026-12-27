@@ -5,7 +5,17 @@ use super::*;
 use crate::layout::{self, Row, Rows};
 
 /// Views the controller refers to. The window owns them for the app's lifetime.
-pub const VIEW_IVARS: [&str; 29] = [
+pub const VIEW_IVARS: [&str; 39] = [
+    "findPreviousButton",
+    "findNextButton",
+    "findCloseButton",
+    "settingsCloseButton",
+    "pageCapsule",
+    "browserCapsule",
+    "barGlass",
+    "panelGlass",
+    "statusGlass",
+    "stripTint",
     "tabBar",
     "tabScroll",
     "tabStrip",
@@ -120,6 +130,8 @@ pub unsafe fn hover_style(button: id) {
     let _: () = msg_send![button, setBordered: YES];
     let _: () = msg_send![button, setBezelStyle: 13usize]; // accessory bar
     let _: () = msg_send![button, setShowsBorderOnlyWhileMouseInside: YES];
+    let colour: id = msg_send![class!(NSColor), labelColor];
+    let _: () = msg_send![button, setContentTintColor: colour];
 }
 
 /// A filled rounded rectangle whose colour follows light and dark mode.
@@ -148,7 +160,6 @@ pub unsafe fn text_label(value: &str, size: f64) -> id {
 /// Place every row. Call after anything that shows, hides or resizes one.
 pub unsafe fn layout(this: &Object) {
     let window: id = *this.get_ivar("window");
-    let tabs: id = *this.get_ivar("tabs");
     let favourites: id = *this.get_ivar("favourites");
     let content: id = msg_send![window, contentView];
     let bounds: NSRect = msg_send![content, bounds];
@@ -168,6 +179,7 @@ pub unsafe fn layout(this: &Object) {
         let _: () = msg_send![view, setFrame: rect(0.0, row.y, width, row.height)];
     };
     place("tabBar", frames.tabs);
+    place("stripTint", frames.tabs);
     place("toolbarRow", frames.toolbar);
     place("favourites", frames.favourites);
     // One surface under both rows, so that no seam shows between them.
@@ -181,7 +193,9 @@ pub unsafe fn layout(this: &Object) {
     let open = state.panel != settings::Panel::Closed;
     let side = if open { layout::SETTINGS_WIDTH } else { 0.0 };
     let page = frames.page;
-    let _: () = msg_send![tabs, setFrame: rect(0.0, page.y, (width - side).max(0.0), page.height)];
+    let area = rect(0.0, page.y, (width - side).max(0.0), page.height);
+    (*shell(this)).page_area = area;
+    place_pages(this, bounds, area);
     let hidden = if open { NO } else { YES };
     let panel: id = *this.get_ivar("settingsPanel");
     let _: () = msg_send![panel, setHidden: hidden];
@@ -211,6 +225,50 @@ pub unsafe fn layout(this: &Object) {
     update_progress(this);
 }
 
+/// Where the page can be seen in full. The web view itself is larger where WebKit
+/// can keep content clear of the bars: the page then scrolls under them.
+unsafe fn place_pages(this: &Object, window: NSRect, area: NSRect) {
+    let tabs: id = *this.get_ivar("tabs");
+    let under = glass::page_goes_under_bars();
+    let NSSize { width, height } = window.size;
+    let bottom = area.origin.y;
+    let top = height - bottom - area.size.height;
+    let right = width - area.size.width;
+    for (name, frame) in [
+        ("barGlass", rect(0.0, height - top, width, top)),
+        (
+            "panelGlass",
+            rect(area.size.width, bottom, right, area.size.height),
+        ),
+        ("statusGlass", rect(0.0, 0.0, width, bottom)),
+    ] {
+        let glass: id = *this.get_ivar(name);
+        let visible = under && frame.size.width > 0.0 && frame.size.height > 0.0;
+        let _: () = msg_send![glass, setHidden: if visible { NO } else { YES }];
+        let _: () = msg_send![glass, setFrame: frame];
+    }
+    if !under {
+        let _: () = msg_send![tabs, setFrame: area];
+        return;
+    }
+    let _: () = msg_send![tabs, setFrame: window];
+    let insets = glass::EdgeInsets {
+        top,
+        left: 0.0,
+        bottom,
+        right,
+    };
+    let count: isize = msg_send![tabs, numberOfTabViewItems];
+    for index in 0..count {
+        let item: id = msg_send![tabs, tabViewItemAtIndex: index];
+        let view: id = msg_send![item, view];
+        let current: glass::EdgeInsets = msg_send![view, obscuredContentInsets];
+        if current != insets {
+            let _: () = msg_send![view, setObscuredContentInsets: insets];
+        }
+    }
+}
+
 /// Buttons keep their size and the address field takes the rest.
 unsafe fn place_toolbar(this: &Object, width: f64, private: bool) {
     const SIDE: f64 = 32.0;
@@ -224,12 +282,14 @@ unsafe fn place_toolbar(this: &Object, width: f64, private: bool) {
         put(name, left, SIDE);
         left += SIDE + 2.0;
     }
+    put("pageCapsule", 8.0, left - 10.0);
     let mut right = width - 8.0;
     for name in ["menuButton", "profileButton", "downloadsButton"] {
         right -= SIDE;
         put(name, right, SIDE);
         right -= 2.0;
     }
+    put("browserCapsule", right + 2.0, width - 10.0 - right);
     let badge: id = *this.get_ivar("privateBadge");
     let _: () = msg_send![badge, setHidden: if private { NO } else { YES }];
     if private {
@@ -341,9 +401,9 @@ pub unsafe fn update_page_controls(this: &Object) {
         let _: () = msg_send![button, setEnabled: enabled];
     }
     let (symbol, label) = if loading == YES {
-        ("xmark", "Stop")
+        ("xmark", tr("Stop"))
     } else {
-        ("arrow.clockwise", "Reload")
+        ("arrow.clockwise", tr("Reload"))
     };
     set_symbol(*this.get_ivar("reloadButton"), symbol, label);
 
@@ -352,9 +412,9 @@ pub unsafe fn update_page_controls(this: &Object) {
         crate::bookmarks::contains(&rc_core::store::bookmarks_path(), url).unwrap_or(false)
     });
     let (symbol, label) = if saved {
-        ("star.fill", "Remove Bookmark")
+        ("star.fill", tr("Remove Bookmark"))
     } else {
-        ("star", "Bookmark This Page")
+        ("star", tr("Bookmark This Page"))
     };
     let star: id = *this.get_ivar("bookmarkButton");
     set_symbol(star, symbol, label);
@@ -367,13 +427,16 @@ pub unsafe fn update_page_controls(this: &Object) {
         state.pending.is_none() && state.failed_url.is_none()
     };
     let (symbol, label) = if !settled && !url.is_empty() {
-        ("info.circle", "Site Information")
+        ("info.circle", tr("Site Information"))
     } else if url.starts_with("https:") {
-        ("lock", "Site Information")
+        ("lock", tr("Site Information"))
     } else if crate::navigation::is_web(&url) {
-        ("exclamationmark.triangle", "Site Information: Not Secure")
+        (
+            "exclamationmark.triangle",
+            tr("Site Information: Not Secure"),
+        )
     } else {
-        ("magnifyingglass", "Site Information")
+        ("magnifyingglass", tr("Site Information"))
     };
     set_symbol(site, symbol, label);
     sync_address(this);
@@ -385,9 +448,9 @@ pub unsafe fn update_window_title(this: &Object) {
     let view = active_view(this);
     let title = if is_private(view) {
         if profiles::is_guest() {
-            "RustChrome — Guest".to_owned()
+            tr("RustChrome — Guest").to_owned()
         } else {
-            "RustChrome — Private".to_owned()
+            tr("RustChrome — Private").to_owned()
         }
     } else {
         page_details(this, view).map_or_else(|| "RustChrome".into(), |(title, _)| title)
@@ -406,8 +469,7 @@ pub unsafe fn update_progress(this: &Object) {
     }
     let loading: BOOL = msg_send![view, isLoading];
     let fraction: f64 = msg_send![view, estimatedProgress];
-    let tabs: id = *this.get_ivar("tabs");
-    let page: NSRect = msg_send![tabs, frame];
+    let page = (*shell(this)).page_area;
     let _: () = msg_send![line, setHidden: if loading == YES { NO } else { YES }];
     let _: () = msg_send![line, setFrame: rect(
         0.0,
@@ -553,7 +615,10 @@ unsafe fn find(this: &Object, backwards: bool) {
             return;
         }
         let found: BOOL = msg_send![result, matchFound];
-        set_text(result_label, if found == YES { "" } else { "Not found" });
+        set_text(
+            result_label,
+            if found == YES { "" } else { tr("Not found") },
+        );
     })
     .copy();
     let _: () = msg_send![view, findString: query
@@ -608,24 +673,26 @@ unsafe fn install_find_bar(content: id, controller: id) {
     let _: () = msg_send![field, setBordered: NO];
     let _: () = msg_send![field, setDrawsBackground: NO];
     let _: () = msg_send![field, setFocusRingType: 1usize]; // none
-    let placeholder = string("Find on this page");
-    let _: () = msg_send![field, setPlaceholderString: placeholder];
-    let _: () = msg_send![field, setAccessibilityLabel: placeholder];
-    let _: () = msg_send![placeholder, release];
     let _: () = msg_send![field, setDelegate: controller];
     let _: () = msg_send![bar, addSubview: field];
     let _: () = msg_send![field, release];
     let result = text_label("", 12.0);
     let _: () = msg_send![result, setFrame: rect(218.0, 12.0, 70.0, 16.0)];
     let _: () = msg_send![bar, addSubview: result];
-    for (x, symbol, label, action) in [
-        (292.0, "chevron.up", "Previous Match", sel!(findPrevious:)),
-        (324.0, "chevron.down", "Next Match", sel!(findNext:)),
-        (356.0, "xmark", "Close Find Bar", sel!(closeFind:)),
+    for (x, symbol, ivar, action) in [
+        (
+            292.0,
+            "chevron.up",
+            "findPreviousButton",
+            sel!(findPrevious:),
+        ),
+        (324.0, "chevron.down", "findNextButton", sel!(findNext:)),
+        (356.0, "xmark", "findCloseButton", sel!(closeFind:)),
     ] {
-        let button = symbol_button(rect(x, 6.0, 28.0, 28.0), symbol, label, controller, action);
+        let button = symbol_button(rect(x, 6.0, 28.0, 28.0), symbol, "", controller, action);
         hover_style(button);
         let _: () = msg_send![bar, addSubview: button];
+        (*controller).set_ivar(ivar, button);
     }
     let sheet = glass::sheet(bar, FIND_HEIGHT / 2.0, true);
     let _: () = msg_send![bar, release];
@@ -643,82 +710,42 @@ unsafe fn install_toolbar(content: id, controller: id, width: f64) {
     let _: () = msg_send![content, addSubview: row];
     let _: () = msg_send![row, release];
     (*controller).set_ivar("toolbarRow", row);
+    for name in ["pageCapsule", "browserCapsule"] {
+        let capsule = glass::capsule(OMNIBOX_HEIGHT);
+        let _: () = msg_send![row, addSubview: capsule];
+        (*controller).set_ivar(name, capsule);
+    }
     let pill: id = msg_send![class!(NSView), alloc];
     let pill: id = msg_send![pill, initWithFrame: rect(0.0, 0.0, 400.0, OMNIBOX_HEIGHT)];
-    for (parent, ivar, symbol, label, action) in [
-        (row, "backButton", "arrow.left", "Back", sel!(back:)),
-        (
-            row,
-            "forwardButton",
-            "arrow.right",
-            "Forward",
-            sel!(forward:),
-        ),
-        (
-            row,
-            "reloadButton",
-            "arrow.clockwise",
-            "Reload",
-            sel!(reloadOrStop:),
-        ),
-        (row, "homeButton", "house", "Home", sel!(goHome:)),
+    for (parent, ivar, symbol, action) in [
+        (row, "backButton", "arrow.left", sel!(back:)),
+        (row, "forwardButton", "arrow.right", sel!(forward:)),
+        (row, "reloadButton", "arrow.clockwise", sel!(reloadOrStop:)),
+        (row, "homeButton", "house", sel!(goHome:)),
         (
             row,
             "downloadsButton",
             "arrow.down.to.line",
-            "Downloads",
             sel!(showDownloads:),
         ),
         (
             row,
             "profileButton",
             "person.crop.circle",
-            "Profile",
             sel!(showProfileMenu:),
         ),
-        (
-            row,
-            "menuButton",
-            "ellipsis",
-            "Customize and Control RustChrome",
-            sel!(showMainMenu:),
-        ),
-        (
-            pill,
-            "siteButton",
-            "lock",
-            "Site Information",
-            sel!(showSiteMenu:),
-        ),
-        (
-            pill,
-            "keyButton",
-            "key",
-            "Saved Passwords",
-            sel!(showLogins:),
-        ),
-        (
-            pill,
-            "bookmarkButton",
-            "star",
-            "Bookmark This Page",
-            sel!(toggleBookmark:),
-        ),
+        (row, "menuButton", "ellipsis", sel!(showMainMenu:)),
+        (pill, "siteButton", "lock", sel!(showSiteMenu:)),
+        (pill, "keyButton", "key", sel!(showLogins:)),
+        (pill, "bookmarkButton", "star", sel!(toggleBookmark:)),
     ] {
-        let button = symbol_button(
-            rect(0.0, 0.0, 32.0, 32.0),
-            symbol,
-            label,
-            controller,
-            action,
-        );
+        let button = symbol_button(rect(0.0, 0.0, 32.0, 32.0), symbol, "", controller, action);
         hover_style(button);
         let _: () = msg_send![parent, addSubview: button];
         (*controller).set_ivar(ivar, button);
     }
     let key: id = *(*controller).get_ivar("keyButton");
     let _: () = msg_send![key, setHidden: YES];
-    profiles::refresh_button(&*controller);
 
     let address: id = msg_send![address_class(), alloc];
     let address: id = msg_send![address, initWithFrame: rect(36.0, 7.0, 300.0, 18.0)];
@@ -730,10 +757,6 @@ unsafe fn install_toolbar(content: id, controller: id, width: f64) {
     let cell: id = msg_send![address, cell];
     let _: () = msg_send![cell, setUsesSingleLineMode: YES];
     let _: () = msg_send![cell, setScrollable: YES];
-    let placeholder = string("Search or type a web address");
-    let _: () = msg_send![address, setPlaceholderString: placeholder];
-    let _: () = msg_send![placeholder, release];
-    set_label(address, "Address and Search");
     let _: () = msg_send![address, setDelegate: controller];
     let _: () = msg_send![pill, addSubview: address];
     let _: () = msg_send![address, release];
@@ -757,13 +780,7 @@ unsafe fn install_toolbar(content: id, controller: id, width: f64) {
     let _: () = msg_send![row, addSubview: ring positioned: -1isize relativeTo: sheet];
     (*controller).set_ivar("omniboxRing", ring);
 
-    let (short, long) = if profiles::is_guest() {
-        ("Guest", "Guest Browsing")
-    } else {
-        ("Private", "Private Browsing")
-    };
-    let badge = text_label(short, 12.0);
-    set_label(badge, long);
+    let badge = text_label("", 12.0);
     let _: () = msg_send![row, addSubview: badge];
     (*controller).set_ivar("privateBadge", badge);
 }
@@ -817,48 +834,48 @@ pub unsafe fn main_menu(this: &Object) -> id {
     let add = |title: &str, key: &str, modifiers: usize, action: Sel| {
         menu_item(menu, title, key, modifiers, action, controller);
     };
-    add("New Tab", "t", COMMAND, sel!(newTab:));
+    add(tr("New Tab"), "t", COMMAND, sel!(newTab:));
     add(
-        "New Private Tab",
+        tr("New Private Tab"),
         "N",
         COMMAND | SHIFT,
         sel!(newPrivateTab:),
     );
     add(
-        "Reopen Closed Tab",
+        tr("Reopen Closed Tab"),
         "T",
         COMMAND | SHIFT,
         sel!(reopenClosedTab:),
     );
     separator(menu);
-    add("Downloads", "", 0, sel!(showDownloads:));
-    add("Passwords…", "", 0, sel!(managePasswords:));
-    add("Clear Browsing Data…", "", 0, sel!(clearBrowsingData:));
+    add(tr("Downloads"), "", 0, sel!(showDownloads:));
+    add(tr("Passwords…"), "", 0, sel!(managePasswords:));
+    add(tr("Clear Browsing Data…"), "", 0, sel!(clearBrowsingData:));
     separator(menu);
     let state = &*shell(this);
     setting_item(
         menu,
-        "Show Bookmarks Bar",
+        tr("Show Bookmarks Bar"),
         "show_bookmarks",
         state.show_favourites,
         controller,
     );
     setting_item(
         menu,
-        "Show Resource Usage",
+        tr("Show Resource Usage"),
         "show_resources",
         state.prefs.show_resources,
         controller,
     );
     separator(menu);
-    add("Zoom In", "+", COMMAND, sel!(zoomIn:));
-    add("Zoom Out", "-", COMMAND, sel!(zoomOut:));
-    add("Actual Size", "0", COMMAND, sel!(zoomReset:));
+    add(tr("Zoom In"), "+", COMMAND, sel!(zoomIn:));
+    add(tr("Zoom Out"), "-", COMMAND, sel!(zoomOut:));
+    add(tr("Actual Size"), "0", COMMAND, sel!(zoomReset:));
     separator(menu);
-    add("Find…", "f", COMMAND, sel!(openFind:));
-    add("Print…", "p", COMMAND, sel!(printPage:));
+    add(tr("Find…"), "f", COMMAND, sel!(openFind:));
+    add(tr("Print…"), "p", COMMAND, sel!(printPage:));
     separator(menu);
-    add("Settings…", ",", COMMAND, sel!(openSettings:));
+    add(tr("Settings…"), ",", COMMAND, sel!(openSettings:));
     msg_send![menu, autorelease]
 }
 
@@ -878,22 +895,94 @@ pub extern "C" fn show_downloads(this: &Object, _: Sel, _: id) {
     }
 }
 
+/// Labels that stay the same whatever page is open.
+const LABELS: [(&str, &str); 14] = [
+    ("backButton", "Back"),
+    ("forwardButton", "Forward"),
+    ("homeButton", "Home"),
+    ("downloadsButton", "Downloads"),
+    ("menuButton", "Customize and Control RustChrome"),
+    ("keyButton", "Saved Passwords"),
+    ("address", "Address and Search"),
+    ("findField", "Find on this page"),
+    ("findPreviousButton", "Previous Match"),
+    ("findNextButton", "Next Match"),
+    ("findCloseButton", "Close Find Bar"),
+    ("tabSearchButton", "Search Tabs"),
+    ("newTabButton", "New Tab"),
+    ("settingsCloseButton", "Close Settings"),
+];
+
+/// Write every text around the page in the current language.
+pub unsafe fn set_texts(this: &Object) {
+    for (name, label) in LABELS {
+        set_label(*this.get_ivar(name), tr(label));
+    }
+    for (name, placeholder) in [
+        ("address", tr("Search or type a web address")),
+        ("findField", tr("Find on this page")),
+    ] {
+        let field: id = *this.get_ivar(name);
+        let placeholder = string(placeholder);
+        let _: () = msg_send![field, setPlaceholderString: placeholder];
+        let _: () = msg_send![placeholder, release];
+    }
+    let (short, long) = if profiles::is_guest() {
+        (tr("Guest"), tr("Guest Browsing"))
+    } else {
+        (tr("Private"), tr("Private Browsing"))
+    };
+    let badge: id = *this.get_ivar("privateBadge");
+    set_text(badge, short);
+    set_label(badge, long);
+    let status: id = *this.get_ivar("resourceLabel");
+    let explanation = string(tr(
+        "The browser and the WebKit processes that work for it. CPU can exceed 100% on several cores.",
+    ));
+    let _: () = msg_send![status, setToolTip: explanation];
+    let _: () = msg_send![status, setAccessibilityHelp: explanation];
+    let _: () = msg_send![explanation, release];
+    set_text(*this.get_ivar("findResult"), "");
+    update_resources(this, sel!(updateResources:), nil);
+    profiles::refresh_button(this);
+    let app: id = msg_send![class!(NSApplication), sharedApplication];
+    install_menus(app, this as *const Object as id);
+    let tabs: id = *this.get_ivar("tabs");
+    let count: isize = msg_send![tabs, numberOfTabViewItems];
+    for index in 0..count {
+        let item: id = msg_send![tabs, tabViewItemAtIndex: index];
+        let view: id = msg_send![item, view];
+        set_tab_label(this, item, view);
+    }
+    if count > 0 {
+        update_page_controls(this);
+    }
+}
+
 /// Create every view and menu around the page.
-pub unsafe fn install(app: id, window: id, content: id, controller: id) {
+pub unsafe fn install(window: id, content: id, controller: id) {
     let bounds: NSRect = msg_send![content, bounds];
     let width = bounds.size.width;
 
     let _: () = msg_send![content, addSubview: glass::backdrop(bounds)];
-    let surface = filled_box(rect(0.0, 0.0, width, 74.0), glass::surface(), 0.0);
-    let _: () = msg_send![content, addSubview: surface];
-    (*controller).set_ivar("surface", surface);
-
     let tabs: id = msg_send![class!(NSTabView), alloc];
     let tabs: id = msg_send![tabs, initWithFrame: bounds];
     let _: () = msg_send![tabs, setTabViewType: 6usize]; // no tabs, no border
     let _: () = msg_send![content, addSubview: tabs];
     let _: () = msg_send![tabs, release];
     (*controller).set_ivar("tabs", tabs);
+
+    for name in ["barGlass", "panelGlass", "statusGlass"] {
+        let glass = glass::over_page(bounds);
+        let _: () = msg_send![content, addSubview: glass];
+        (*controller).set_ivar(name, glass);
+    }
+    let tint = filled_box(rect(0.0, 0.0, width, 40.0), glass::strip_tint(), 0.0);
+    let _: () = msg_send![content, addSubview: tint];
+    (*controller).set_ivar("stripTint", tint);
+    let surface = filled_box(rect(0.0, 0.0, width, 74.0), glass::surface(), 0.0);
+    let _: () = msg_send![content, addSubview: surface];
+    (*controller).set_ivar("surface", surface);
 
     let favourites: id = msg_send![class!(NSView), alloc];
     let favourites: id = msg_send![favourites, initWithFrame:
@@ -917,12 +1006,6 @@ pub unsafe fn install(app: id, window: id, content: id, controller: id) {
     let _: () = msg_send![status, setSelectable: YES];
     let secondary: id = msg_send![class!(NSColor), secondaryLabelColor];
     let _: () = msg_send![status, setTextColor: secondary];
-    let explanation = string(
-        "The browser and the WebKit processes that work for it. CPU can exceed 100% on several cores.",
-    );
-    let _: () = msg_send![status, setToolTip: explanation];
-    let _: () = msg_send![status, setAccessibilityHelp: explanation];
-    let _: () = msg_send![explanation, release];
     let _: () = msg_send![content, addSubview: status];
     (*controller).set_ivar("resourceLabel", status);
 
@@ -935,7 +1018,7 @@ pub unsafe fn install(app: id, window: id, content: id, controller: id) {
     // Last, so that it floats above the page.
     install_find_bar(content, controller);
     install_title_bar(window);
-    install_menus(app, controller);
+    set_texts(&*controller);
     refresh_favourites(&*controller);
     let _: () = msg_send![tabs, setDelegate: controller];
     layout(&*controller);
@@ -994,14 +1077,14 @@ unsafe fn add_menu(bar: id, title: &str) -> id {
 
 /// A nil target sends these to whatever has focus.
 unsafe fn add_edit_menu(bar: id) -> id {
-    let menu = add_menu(bar, "Edit");
-    menu_item(menu, "Undo", "z", COMMAND, sel!(undo:), nil);
-    menu_item(menu, "Redo", "Z", COMMAND | SHIFT, sel!(redo:), nil);
+    let menu = add_menu(bar, tr("Edit"));
+    menu_item(menu, tr("Undo"), "z", COMMAND, sel!(undo:), nil);
+    menu_item(menu, tr("Redo"), "Z", COMMAND | SHIFT, sel!(redo:), nil);
     separator(menu);
-    menu_item(menu, "Cut", "x", COMMAND, sel!(cut:), nil);
-    menu_item(menu, "Copy", "c", COMMAND, sel!(copy:), nil);
-    menu_item(menu, "Paste", "v", COMMAND, sel!(paste:), nil);
-    menu_item(menu, "Select All", "a", COMMAND, sel!(selectAll:), nil);
+    menu_item(menu, tr("Cut"), "x", COMMAND, sel!(cut:), nil);
+    menu_item(menu, tr("Copy"), "c", COMMAND, sel!(copy:), nil);
+    menu_item(menu, tr("Paste"), "v", COMMAND, sel!(paste:), nil);
+    menu_item(menu, tr("Select All"), "a", COMMAND, sel!(selectAll:), nil);
     menu
 }
 
@@ -1009,10 +1092,17 @@ unsafe fn add_edit_menu(bar: id) -> id {
 pub unsafe fn install_small_menus(app: id) {
     let bar: id = msg_send![class!(NSMenu), new];
     let menu = add_menu(bar, "RustChrome");
-    menu_item(menu, "Quit RustChrome", "q", COMMAND, sel!(terminate:), app);
+    menu_item(
+        menu,
+        tr("Quit RustChrome"),
+        "q",
+        COMMAND,
+        sel!(terminate:),
+        app,
+    );
     add_edit_menu(bar);
-    let menu = add_menu(bar, "Window");
-    menu_item(menu, "Close", "w", COMMAND, sel!(performClose:), nil);
+    let menu = add_menu(bar, tr("Window"));
+    menu_item(menu, tr("Close"), "w", COMMAND, sel!(performClose:), nil);
     let _: () = msg_send![app, setMainMenu: bar];
     let _: () = msg_send![bar, release];
 }
@@ -1023,7 +1113,7 @@ unsafe fn install_menus(app: id, controller: id) {
     let menu = add_menu(bar, "RustChrome");
     menu_item(
         menu,
-        "About RustChrome",
+        tr("About RustChrome"),
         "",
         0,
         sel!(orderFrontStandardAboutPanel:),
@@ -1032,45 +1122,59 @@ unsafe fn install_menus(app: id, controller: id) {
     separator(menu);
     menu_item(
         menu,
-        "Settings…",
+        tr("Settings…"),
         ",",
         COMMAND,
         sel!(openSettings:),
         controller,
     );
     separator(menu);
-    menu_item(menu, "Hide RustChrome", "h", COMMAND, sel!(hide:), app);
+    menu_item(menu, tr("Hide RustChrome"), "h", COMMAND, sel!(hide:), app);
     menu_item(
         menu,
-        "Hide Others",
+        tr("Hide Others"),
         "h",
         COMMAND | OPTION,
         sel!(hideOtherApplications:),
         app,
     );
-    menu_item(menu, "Show All", "", 0, sel!(unhideAllApplications:), app);
+    menu_item(
+        menu,
+        tr("Show All"),
+        "",
+        0,
+        sel!(unhideAllApplications:),
+        app,
+    );
     separator(menu);
-    menu_item(menu, "Quit RustChrome", "q", COMMAND, sel!(terminate:), app);
+    menu_item(
+        menu,
+        tr("Quit RustChrome"),
+        "q",
+        COMMAND,
+        sel!(terminate:),
+        app,
+    );
 
-    let menu = add_menu(bar, "File");
+    let menu = add_menu(bar, tr("File"));
     for (title, key, modifiers, action) in [
-        ("New Tab", "t", COMMAND, sel!(newTab:)),
+        (tr("New Tab"), "t", COMMAND, sel!(newTab:)),
         (
-            "New Private Tab",
+            tr("New Private Tab"),
             "N",
             COMMAND | SHIFT,
             sel!(newPrivateTab:),
         ),
-        ("New Normal Tab", "", 0, sel!(newNormalTab:)),
+        (tr("New Normal Tab"), "", 0, sel!(newNormalTab:)),
         (
-            "Reopen Closed Tab",
+            tr("Reopen Closed Tab"),
             "T",
             COMMAND | SHIFT,
             sel!(reopenClosedTab:),
         ),
-        ("Open Location…", "l", COMMAND, sel!(openLocation:)),
-        ("Close Tab", "w", COMMAND, sel!(closeTab:)),
-        ("Print…", "p", COMMAND, sel!(printPage:)),
+        (tr("Open Location…"), "l", COMMAND, sel!(openLocation:)),
+        (tr("Close Tab"), "w", COMMAND, sel!(closeTab:)),
+        (tr("Print…"), "p", COMMAND, sel!(printPage:)),
     ] {
         menu_item(menu, title, key, modifiers, action, controller);
     }
@@ -1078,41 +1182,58 @@ unsafe fn install_menus(app: id, controller: id) {
     let menu = add_edit_menu(bar);
     separator(menu);
     for (title, key, modifiers, action) in [
-        ("Find…", "f", COMMAND, sel!(openFind:)),
-        ("Find Next", "g", COMMAND, sel!(findNext:)),
-        ("Find Previous", "G", COMMAND | SHIFT, sel!(findPrevious:)),
+        (tr("Find…"), "f", COMMAND, sel!(openFind:)),
+        (tr("Find Next"), "g", COMMAND, sel!(findNext:)),
+        (
+            tr("Find Previous"),
+            "G",
+            COMMAND | SHIFT,
+            sel!(findPrevious:),
+        ),
     ] {
         menu_item(menu, title, key, modifiers, action, controller);
     }
 
-    let menu = add_menu(bar, "View");
+    let menu = add_menu(bar, tr("View"));
     for (title, key, modifiers, action) in [
-        ("Reload", "r", COMMAND, sel!(reload:)),
-        ("Stop", ".", COMMAND, sel!(stop:)),
-        ("Actual Size", "0", COMMAND, sel!(zoomReset:)),
-        ("Zoom In", "+", COMMAND, sel!(zoomIn:)),
-        ("Zoom Out", "-", COMMAND, sel!(zoomOut:)),
-        ("Show or Hide Resource Usage", "", 0, sel!(toggleStatus:)),
+        (tr("Reload"), "r", COMMAND, sel!(reload:)),
+        (tr("Stop"), ".", COMMAND, sel!(stop:)),
+        (tr("Actual Size"), "0", COMMAND, sel!(zoomReset:)),
+        (tr("Zoom In"), "+", COMMAND, sel!(zoomIn:)),
+        (tr("Zoom Out"), "-", COMMAND, sel!(zoomOut:)),
+        (
+            tr("Show or Hide Resource Usage"),
+            "",
+            0,
+            sel!(toggleStatus:),
+        ),
     ] {
         menu_item(menu, title, key, modifiers, action, controller);
     }
     hidden_shortcut(menu, "=", COMMAND, sel!(zoomIn:), controller);
     menu_item(
         menu,
-        "Enter or Exit Full Screen",
+        tr("Enter or Exit Full Screen"),
         "f",
         COMMAND | CONTROL,
         sel!(toggleFullScreen:),
         nil,
     );
 
-    let menu = add_menu(bar, "History");
-    menu_item(menu, "Back", "[", COMMAND, sel!(back:), controller);
-    menu_item(menu, "Forward", "]", COMMAND, sel!(forward:), controller);
+    let menu = add_menu(bar, tr("History"));
+    menu_item(menu, tr("Back"), "[", COMMAND, sel!(back:), controller);
+    menu_item(
+        menu,
+        tr("Forward"),
+        "]",
+        COMMAND,
+        sel!(forward:),
+        controller,
+    );
     separator(menu);
     menu_item(
         menu,
-        "Clear History…",
+        tr("Clear History…"),
         "",
         0,
         sel!(clearHistory:),
@@ -1120,7 +1241,7 @@ unsafe fn install_menus(app: id, controller: id) {
     );
     menu_item(
         menu,
-        "Clear Browsing Data…",
+        tr("Clear Browsing Data…"),
         "\u{8}",
         COMMAND | SHIFT,
         sel!(clearBrowsingData:),
@@ -1130,10 +1251,10 @@ unsafe fn install_menus(app: id, controller: id) {
     let _: () = msg_send![menu, setDelegate: controller];
     (*controller).set_ivar("historyMenu", menu);
 
-    let menu = add_menu(bar, "Bookmarks");
+    let menu = add_menu(bar, tr("Bookmarks"));
     menu_item(
         menu,
-        "Add or Remove Bookmark",
+        tr("Add or Remove Bookmark"),
         "d",
         COMMAND,
         sel!(toggleBookmark:),
@@ -1141,7 +1262,7 @@ unsafe fn install_menus(app: id, controller: id) {
     );
     menu_item(
         menu,
-        "Show or Hide Bookmarks Bar",
+        tr("Show or Hide Bookmarks Bar"),
         "B",
         COMMAND | SHIFT,
         sel!(toggleFavourites:),
@@ -1151,30 +1272,37 @@ unsafe fn install_menus(app: id, controller: id) {
     let _: () = msg_send![menu, setDelegate: controller];
     (*controller).set_ivar("bookmarksMenu", menu);
 
-    let menu = add_menu(bar, "Profiles");
+    let menu = add_menu(bar, tr("Profiles"));
     profiles::fill_menu(menu, COMMAND | SHIFT);
 
-    let menu = add_menu(bar, "Downloads");
+    let menu = add_menu(bar, tr("Downloads"));
     let _: () = msg_send![menu, setDelegate: controller];
     (*controller).set_ivar("downloadsMenu", menu);
-    empty_menu_item(menu, "No downloads");
+    empty_menu_item(menu, tr("No downloads"));
 
-    let menu = add_menu(bar, "Window");
+    let menu = add_menu(bar, tr("Window"));
     menu_item(
         menu,
-        "Minimise",
+        tr("Minimise"),
         "m",
         COMMAND,
         sel!(performMiniaturize:),
         nil,
     );
-    menu_item(menu, "Zoom", "", 0, sel!(performZoom:), nil);
+    menu_item(menu, tr("Zoom"), "", 0, sel!(performZoom:), nil);
     separator(menu);
     let backwards = CONTROL | SHIFT;
-    menu_item(menu, "Next Tab", "\t", CONTROL, sel!(nextTab:), controller);
     menu_item(
         menu,
-        "Previous Tab",
+        tr("Next Tab"),
+        "\t",
+        CONTROL,
+        sel!(nextTab:),
+        controller,
+    );
+    menu_item(
+        menu,
+        tr("Previous Tab"),
         "\t",
         backwards,
         sel!(previousTab:),
@@ -1197,7 +1325,7 @@ unsafe fn update_downloads_menu(this: &Object, menu: id) {
     let entries = (*tracker).entries().to_vec();
     let _: () = msg_send![menu, removeAllItems];
     if entries.is_empty() {
-        empty_menu_item(menu, "No downloads");
+        empty_menu_item(menu, tr("No downloads"));
     }
     for entry in entries.iter().rev() {
         let active = entry.status == crate::downloads::Status::Active;
@@ -1236,7 +1364,7 @@ pub extern "C" fn update_menu(this: &Object, _: Sel, menu: id) {
             let _: () = msg_send![menu, removeItemAtIndex: fixed];
         }
         if is_private(active_view(this)) {
-            empty_menu_item(menu, "Unavailable in private tabs");
+            empty_menu_item(menu, tr("Unavailable in private tabs"));
             return;
         }
         let pages = if is_history {
@@ -1253,9 +1381,9 @@ pub extern "C" fn update_menu(this: &Object, _: Sel, menu: id) {
             Ok(pages) if pages.is_empty() => empty_menu_item(
                 menu,
                 if is_history {
-                    "No history"
+                    tr("No history")
                 } else {
-                    "No bookmarks"
+                    tr("No bookmarks")
                 },
             ),
             Ok(pages) => {
@@ -1265,7 +1393,7 @@ pub extern "C" fn update_menu(this: &Object, _: Sel, menu: id) {
             }
             Err(error) => {
                 eprintln!("RustChrome: could not read saved pages: {error}");
-                empty_menu_item(menu, "Saved pages could not be read");
+                empty_menu_item(menu, tr("Saved pages could not be read"));
             }
         }
     }

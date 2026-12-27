@@ -211,6 +211,7 @@ fn info_plist(version: &str, build: &str) -> String {
 <plist version="1.0"><dict>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleLocalizations</key><array><string>en</string><string>es</string></array>
 <key>CFBundleExecutable</key><string>{BINARY}</string>
 <key>CFBundleIdentifier</key><string>org.rustchrome.browser</string>
 <key>CFBundleName</key><string>RustChrome</string>

@@ -108,6 +108,11 @@ pub unsafe fn begin() -> Result<bool, String> {
             let folder = std::env::temp_dir().join(format!("rustchrome-guest-{name}"));
             std::fs::create_dir(&folder).map_err(|error| error.to_string())?;
             rc_core::set_data_dir(folder);
+            // Guests start with the language of whoever used the browser last.
+            let language = last_language(&root);
+            if let Err(error) = crate::mac_prefs::update(|prefs| prefs.language = language) {
+                eprintln!("RustChrome: could not set the guest's language: {error}");
+            }
             let _ = CURRENT.set(Current {
                 root,
                 id: String::new(),
@@ -171,8 +176,13 @@ pub fn handed_over() -> Vec<String> {
         .collect()
 }
 
+fn last_language(root: &std::path::Path) -> crate::language::Choice {
+    crate::mac_prefs::language_in(&list::folder(root, &registry().last))
+}
+
 /// A process that only shows the window.
 unsafe fn ask_and_exit() -> ! {
+    languages::apply(last_language(&root()));
     let app: id = msg_send![class!(NSApplication), sharedApplication];
     let _: BOOL = msg_send![app, setActivationPolicy: 0isize];
     let manager = manager();
@@ -335,13 +345,13 @@ pub unsafe fn avatar(profile: &Profile, side: f64) -> id {
 pub unsafe fn refresh_button(controller: &Object) {
     let button: id = *controller.get_ivar("profileButton");
     if is_guest() {
-        chrome::set_symbol(button, "person.crop.circle", "Guest");
+        chrome::set_symbol(button, "person.crop.circle", tr("Guest"));
         return;
     }
     if let Some(profile) = registry().get(current()) {
         let _: () = msg_send![button, setImage: avatar(profile, 22.0)];
         let _: () = msg_send![button, setImagePosition: 1usize]; // image only
-        chrome::set_label(button, &format!("Profile: {}", profile.name));
+        chrome::set_label(button, &say!("Profile: {}", profile.name));
     }
 }
 
@@ -364,9 +374,15 @@ pub extern "C" fn show_menu(_: &Object, _: Sel, sender: id) {
         match registry.get(current()) {
             Some(profile) => {
                 empty_menu_item(menu, &profile.name);
-                profile_item(menu, "Edit Profile…", current(), sel!(editProfile:), target);
+                profile_item(
+                    menu,
+                    tr("Edit Profile…"),
+                    current(),
+                    sel!(editProfile:),
+                    target,
+                );
             }
-            None => empty_menu_item(menu, "Guest: nothing is kept after you quit"),
+            None => empty_menu_item(menu, tr("Guest: nothing is kept after you quit")),
         }
         separator(menu);
         let others = registry.profiles.iter().filter(|p| p.id != current());
@@ -389,21 +405,27 @@ pub extern "C" fn show_menu(_: &Object, _: Sel, sender: id) {
 /// The commands shared by the avatar's menu and the menu bar.
 pub unsafe fn fill_menu(menu: id, shortcut: usize) {
     let target = manager();
-    let guest = profile_item(menu, "Open Guest Window", "", sel!(openProfile:), target);
+    let guest = profile_item(
+        menu,
+        tr("Open Guest Window"),
+        "",
+        sel!(openProfile:),
+        target,
+    );
     let _: () = msg_send![guest, setEnabled: if is_guest() { NO } else { YES }];
     if supported() {
-        menu_item(menu, "Add Profile…", "", 0, sel!(addProfile:), target);
+        menu_item(menu, tr("Add Profile…"), "", 0, sel!(addProfile:), target);
         let key = if shortcut == 0 { "" } else { "M" };
         menu_item(
             menu,
-            "Manage Profiles…",
+            tr("Manage Profiles…"),
             key,
             shortcut,
             sel!(showProfiles:),
             target,
         );
     } else {
-        empty_menu_item(menu, "More profiles need macOS 14 or later");
+        empty_menu_item(menu, tr("More profiles need macOS 14 or later"));
     }
 }
 
@@ -439,7 +461,7 @@ unsafe fn ask_details(
     let field: id = msg_send![class!(NSTextField), alloc];
     let field: id = msg_send![field, initWithFrame: rect(0.0, 36.0, 260.0, 24.0)];
     set_text(field, name);
-    let label = string("Name");
+    let label = string(tr("Name"));
     let _: () = msg_send![field, setPlaceholderString: label];
     let _: () = msg_send![field, setAccessibilityLabel: label];
     let _: () = msg_send![label, release];
@@ -451,22 +473,24 @@ unsafe fn ask_details(
             name: if name.is_empty() { "A" } else { name }.into(),
             colour: index,
         };
-        let title = string(title);
+        let title = string(tr(title));
         let _: () = msg_send![menu, addItemWithTitle: title];
         let _: () = msg_send![title, release];
         let item: id = msg_send![menu, lastItem];
         let _: () = msg_send![item, setImage: avatar(&sample, 16.0)];
     }
     let _: () = msg_send![menu, selectItemAtIndex: (colour % COLOURS.len()) as isize];
-    let label = string("Colour");
+    let label = string(tr("Colour"));
     let _: () = msg_send![menu, setAccessibilityLabel: label];
     let _: () = msg_send![label, release];
     for view in [field, menu] {
         let _: () = msg_send![form, addSubview: view];
         let _: () = msg_send![view, release];
     }
-    let details = "Cookies, history, bookmarks, passwords and settings are separate for each \
-                   profile. No account is needed.";
+    let details = tr(
+        "Cookies, history, bookmarks, passwords and settings are separate for each \
+                   profile. No account is needed.",
+    );
     let agreed = privacy::ask(title, details, action, form);
     let name: id = msg_send![field, stringValue];
     let name = text(name).and_then(|name| list::clean_name(&name));
@@ -503,7 +527,7 @@ unsafe fn save(this: &Object, change: impl FnOnce(&mut Registry)) -> bool {
 extern "C" fn add_profile(this: &Object, _: Sel, _: id) {
     unsafe {
         let colour = registry().profiles.len();
-        let details = ask_details("Add a profile", "Add", "", colour);
+        let details = ask_details(tr("Add a profile"), tr("Add"), "", colour);
         let (Some((name, colour)), Some(id)) = (details, new_id()) else {
             return;
         };
@@ -524,7 +548,12 @@ extern "C" fn edit_profile(this: &Object, _: Sel, sender: id) {
         let Some(profile) = chosen(sender).and_then(|id| registry.get(&id).cloned()) else {
             return;
         };
-        let details = ask_details("Edit profile", "Save", &profile.name, profile.colour);
+        let details = ask_details(
+            tr("Edit profile"),
+            tr("Save"),
+            &profile.name,
+            profile.colour,
+        );
         if let Some((name, colour)) = details {
             save(this, |registry| {
                 for found in &mut registry.profiles {
@@ -545,10 +574,12 @@ extern "C" fn delete_profile(this: &Object, _: Sel, sender: id) {
             return;
         };
         if !privacy::confirm(
-            &format!("Delete the profile “{}”?", profile.name),
-            "Its cookies, history, bookmarks, settings and saved passwords are deleted from \
+            &say!("Delete the profile “{}”?", profile.name),
+            tr(
+                "Its cookies, history, bookmarks, settings and saved passwords are deleted from \
              this Mac. Downloaded files stay. You cannot undo this.",
-            "Delete Profile",
+            ),
+            tr("Delete Profile"),
         ) {
             return;
         }
@@ -566,7 +597,7 @@ extern "C" fn delete_profile(this: &Object, _: Sel, sender: id) {
 /// failure half way can be tried again.
 pub unsafe fn delete(id: &str, done: impl Fn(Result<(), String>) + 'static) {
     if id == FIRST || !list::valid_id(id) {
-        done(Err("The first profile cannot be deleted.".into()));
+        done(Err(tr("The first profile cannot be deleted.").into()));
         return;
     }
     let root = root();
@@ -574,7 +605,7 @@ pub unsafe fn delete(id: &str, done: impl Fn(Result<(), String>) + 'static) {
     let claim = match list::claim(&folder) {
         Ok(Ok(claim)) => claim,
         Ok(Err(_)) => {
-            done(Err("It is open. Quit its window first.".into()));
+            done(Err(tr("It is open. Quit its window first.").into()));
             return;
         }
         Err(error) => {
@@ -601,7 +632,7 @@ pub unsafe fn delete(id: &str, done: impl Fn(Result<(), String>) + 'static) {
                 .map_err(|error| error.to_string())
         } else {
             let reason: id = msg_send![error, localizedDescription];
-            Err(text(reason).unwrap_or_else(|| "WebKit could not delete its data".into()))
+            Err(text(reason).unwrap_or_else(|| tr("WebKit could not delete its data").into()))
         };
         done(result);
     })
@@ -618,8 +649,8 @@ extern "C" fn profile_options(this: &Object, _: Sel, sender: id) {
         let target = this as *const Object as id;
         let menu: id = msg_send![class!(NSMenu), new];
         let _: () = msg_send![menu, setAutoenablesItems: NO];
-        profile_item(menu, "Edit…", &id, sel!(editProfile:), target);
-        let delete = profile_item(menu, "Delete…", &id, sel!(deleteProfile:), target);
+        profile_item(menu, tr("Edit…"), &id, sel!(editProfile:), target);
+        let delete = profile_item(menu, tr("Delete…"), &id, sel!(deleteProfile:), target);
         // The first profile's folder holds all the others.
         let _: () = msg_send![delete, setEnabled: if id == FIRST { NO } else { YES }];
         let _: BOOL = msg_send![menu, popUpMenuPositioningItem: nil
@@ -717,7 +748,7 @@ unsafe fn fill_window(this: &Object) {
             26.0,
             26.0,
         );
-        let label = format!("Options for {}", profile.name);
+        let label = say!("Options for {}", profile.name);
         let options = symbol_button(corner, "ellipsis", &label, manager, sel!(profileOptions:));
         hover_style(options);
         set_id(options, &profile.id);
@@ -734,7 +765,7 @@ unsafe fn fill_window(this: &Object) {
         manager,
         page,
         place(count - 1),
-        "Add",
+        tr("Add"),
         plus,
         sel!(addProfile:),
     );
@@ -750,7 +781,7 @@ unsafe fn build_window(manager: id) -> id {
     // Titled, closable, minimisable, with content under the title bar.
     let window: id = msg_send![window, initWithContentRect: rect(0.0, 0.0, width, height)
         styleMask: 0x8007usize backing: 2usize defer: NO];
-    let title = string("RustChrome Profiles");
+    let title = string(tr("RustChrome Profiles"));
     let _: () = msg_send![window, setTitle: title];
     let _: () = msg_send![title, release];
     let _: () = msg_send![window, setTitleVisibility: 1isize]; // hidden
@@ -768,7 +799,7 @@ unsafe fn build_window(manager: id) -> id {
     let _: () = msg_send![logo, setFrame: rect((width - 64.0) / 2.0, height - 104.0, 64.0, 64.0)];
     let _: () = msg_send![content, addSubview: logo];
     let title = centred(
-        "Who’s using RustChrome?",
+        tr("Who’s using RustChrome?"),
         24.0,
         rect(40.0, height - 148.0, width - 80.0, 32.0),
     );
@@ -778,8 +809,10 @@ unsafe fn build_window(manager: id) -> id {
     let _: () = msg_send![cell, setLineBreakMode: 0usize]; // wrap words
     set_text(
         note,
-        "Profiles keep cookies, history, bookmarks and passwords apart. They stay on this \
+        tr(
+            "Profiles keep cookies, history, bookmarks and passwords apart. They stay on this \
          Mac and need no account.",
+        ),
     );
     let secondary: id = msg_send![class!(NSColor), secondaryLabelColor];
     let _: () = msg_send![note, setTextColor: secondary];
@@ -798,7 +831,7 @@ unsafe fn build_window(manager: id) -> id {
 
     let guest = text_button(
         rect(28.0, 20.0, 130.0, 30.0),
-        "Guest Mode",
+        tr("Guest Mode"),
         manager,
         sel!(openProfile:),
     );
@@ -806,7 +839,7 @@ unsafe fn build_window(manager: id) -> id {
     let _: () = msg_send![guest, setBezelStyle: 1usize];
     set_id(guest, "");
     let _: () = msg_send![content, addSubview: guest];
-    let label = string("Show on startup");
+    let label = string(tr("Show on startup"));
     let check: id = msg_send![class!(NSButton), checkboxWithTitle: label
         target: manager action: sel!(toggleAsk:)];
     let _: () = msg_send![label, release];
@@ -815,6 +848,24 @@ unsafe fn build_window(manager: id) -> id {
     (*manager).set_ivar("check", check);
     (*manager).set_ivar("window", window);
     window
+}
+
+/// After a change of language, start from an empty window.
+pub unsafe fn rebuild_window() {
+    let manager = manager();
+    let window: id = *(*manager).get_ivar("window");
+    if window == nil {
+        return;
+    }
+    let shown: BOOL = msg_send![window, isVisible];
+    let _: () = msg_send![window, orderOut: nil];
+    let _: id = msg_send![window, autorelease];
+    for name in ["window", "scroll", "check"] {
+        (*manager).set_ivar(name, nil);
+    }
+    if shown == YES {
+        show(manager);
+    }
 }
 
 /// Show the window. Returns it.

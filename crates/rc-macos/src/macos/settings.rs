@@ -46,6 +46,9 @@ pub unsafe fn set(this: &Object, key: &str, value: &str) {
                 _ => Appearance::System,
             }
         }),
+        "language" => change(this, |prefs| {
+            prefs.language = crate::language::Choice::from_code(value);
+        }),
         "fingerprint" => change(this, |prefs| {
             prefs.fingerprint = match value {
                 "all" => Fingerprint::All,
@@ -87,6 +90,11 @@ pub unsafe fn set(this: &Object, key: &str, value: &str) {
     if saved {
         match key {
             "appearance" => apply_appearance(this),
+            "language" => {
+                languages::apply((*shell(this)).prefs.language);
+                chrome::set_texts(this);
+                profiles::rebuild_window();
+            }
             "show_bookmarks" => {
                 (*shell(this)).show_favourites = on;
                 chrome::refresh_favourites(this);
@@ -201,7 +209,7 @@ impl Builder {
         let _: () = msg_send![title, release];
     }
 
-    unsafe fn toggle(&mut self, key: &str, title: &str, on: bool) {
+    unsafe fn toggle(&mut self, key: &str, title: &str, on: bool) -> id {
         let label = text_label(title, 13.0);
         self.add(label, MARGIN, INNER - 50.0, 18.0);
         let switch: id = msg_send![class!(NSSwitch), new];
@@ -213,13 +221,39 @@ impl Builder {
         self.add(switch, MARGIN + INNER - size.width, size.width, size.height);
         let _: () = msg_send![switch, release];
         self.y += 31.0;
+        switch
     }
 
+    /// A menu beside its title.
     unsafe fn choice(&mut self, key: &str, title: &str, options: &[(&str, &str)], current: &str) {
         let label = text_label(title, 13.0);
         self.y += 3.0;
         self.add(label, MARGIN, 130.0, 18.0);
         self.y -= 3.0;
+        self.menu(key, title, options, current, 134.0);
+    }
+
+    /// A menu below its title, for longer options.
+    unsafe fn wide_choice(
+        &mut self,
+        key: &str,
+        title: &str,
+        options: &[(&str, &str)],
+        current: &str,
+    ) {
+        self.add(text_label(title, 13.0), MARGIN, INNER, 18.0);
+        self.y += 23.0;
+        self.menu(key, title, options, current, 0.0);
+    }
+
+    unsafe fn menu(
+        &mut self,
+        key: &str,
+        title: &str,
+        options: &[(&str, &str)],
+        current: &str,
+        indent: f64,
+    ) {
         let menu: id = msg_send![class!(NSPopUpButton), alloc];
         let menu: id = msg_send![menu, initWithFrame: rect(0.0, 0.0, 100.0, 26.0) pullsDown: NO];
         for (value, title) in options {
@@ -235,7 +269,7 @@ impl Builder {
             }
         }
         self.name(menu, key, title);
-        self.add(menu, MARGIN + 134.0, INNER - 134.0, 26.0);
+        self.add(menu, MARGIN + indent, INNER - indent, 26.0);
         let _: () = msg_send![menu, release];
         self.y += 34.0;
     }
@@ -276,13 +310,29 @@ unsafe fn build_settings(this: &Object, page: &mut Builder) {
     let state = &*shell(this);
     let prefs = &state.prefs;
 
-    page.heading("Profile");
+    page.heading(tr("Profile"));
     page.y += 2.0;
-    let manage = page.button("Manage Profiles…", sel!(showProfiles:), MARGIN, INNER);
+    let manage = page.button(tr("Manage Profiles…"), sel!(showProfiles:), MARGIN, INNER);
     let _: () = msg_send![manage, setTarget: profiles::manager()];
     page.y += 36.0;
 
-    page.heading("Appearance");
+    page.heading(tr("Language"));
+    page.choice(
+        "language",
+        tr("Language"),
+        &[
+            ("system", tr("Same as macOS")),
+            ("en", "English"),
+            ("es", "Español"),
+        ],
+        prefs.language.code(),
+    );
+    page.note(tr(
+        "Sites are asked for this language too. Texts that macOS supplies, such as the \
+         save dialog, change when you reopen RustChrome.",
+    ));
+
+    page.heading(tr("Appearance"));
     let appearance = match prefs.appearance {
         Appearance::System => "system",
         Appearance::Light => "light",
@@ -290,93 +340,85 @@ unsafe fn build_settings(this: &Object, page: &mut Builder) {
     };
     page.choice(
         "appearance",
-        "Theme",
+        tr("Theme"),
         &[
-            ("system", "Same as macOS"),
-            ("light", "Light"),
-            ("dark", "Dark"),
+            ("system", tr("Same as macOS")),
+            ("light", tr("Light")),
+            ("dark", tr("Dark")),
         ],
         appearance,
     );
     page.toggle(
         "show_bookmarks",
-        "Show bookmarks bar",
+        tr("Show bookmarks bar"),
         state.show_favourites,
     );
     page.toggle(
         "show_resources",
-        "Show resource usage below the page",
+        tr("Show resource usage below the page"),
         prefs.show_resources,
     );
 
-    page.heading("Start and search");
-    page.field("home", "Home page", &prefs.home);
+    page.heading(tr("Start and search"));
+    page.field("home", tr("Home page"), &prefs.home);
     let engines: Vec<_> = rc_core::SEARCH_ENGINES
         .iter()
         .map(|(key, name, _)| (*key, *name))
         .collect();
-    page.choice("engine", "Search engine", &engines, &shared.engine);
+    page.choice("engine", tr("Search engine"), &engines, &shared.engine);
 
-    page.heading("Privacy");
+    page.heading(tr("Privacy"));
     if let Some(error) = &state.rules_error {
-        page.note(&format!("Blocking is not working: {error}"));
+        page.note(&say!("Blocking is not working: {}", error));
     }
-    page.toggle("block_trackers", "Block trackers", shared.block_trackers);
-    page.toggle("block_ads", "Block ads", shared.block_ads);
+    page.toggle(
+        "block_trackers",
+        tr("Block trackers"),
+        shared.block_trackers,
+    );
+    page.note(tr(
+        "Companies that follow what you do from one site to the next.",
+    ));
+    page.toggle("block_ads", tr("Block ads"), shared.block_ads);
     page.toggle(
         "third_party_cookies",
-        "Block third-party cookies",
+        tr("Block third-party cookies"),
         prefs.block_third_party_cookies,
     );
+    page.note(tr(
+        "Cookies from companies other than the site you are visiting. Some embedded \
+         sign-ins need them.",
+    ));
     page.toggle(
         "https_first",
-        "Try secure connections first",
+        tr("Prefer secure connections"),
         prefs.https_first,
     );
-    let fingerprint = match prefs.fingerprint {
-        Fingerprint::Off => "off",
-        Fingerprint::Private => "private",
-        Fingerprint::All => "all",
-    };
-    page.choice(
-        "fingerprint",
-        "Hide my device",
-        &[
-            ("private", "In private tabs"),
-            ("all", "In every tab"),
-            ("off", "Never"),
-        ],
-        fingerprint,
-    );
-    page.note(
-        "Makes your Mac look more like others. Pages then show times in UTC and \
-         treat your language as English.",
-    );
-    page.toggle(
-        "strict",
-        "…and turn off WebGL and WebRTC there",
-        shared.strict,
-    );
+    page.note(tr(
+        "Tries HTTPS first, so that others on the network cannot read the page.",
+    ));
     page.toggle(
         "clear_on_quit",
-        "Clear cookies and site data on quit",
+        tr("Clear cookies and site data on quit"),
         prefs.clear_on_quit,
     );
-    page.wide_button("Clear Browsing Data…", sel!(clearBrowsingData:));
+    page.wide_button(tr("Clear Browsing Data…"), sel!(clearBrowsingData:));
 
-    page.heading("Passwords");
+    build_disguise(page, prefs.fingerprint, shared.strict);
+
+    page.heading(tr("Passwords"));
     page.toggle(
         "offer_passwords",
-        "Offer to save passwords",
+        tr("Offer to save passwords"),
         prefs.offer_passwords,
     );
-    page.note(
+    page.note(tr(
         "Kept in your macOS Keychain. Filling or copying one needs Touch ID or your \
          Mac’s password.",
-    );
-    page.wide_button("Manage Passwords…", sel!(managePasswords:));
+    ));
+    page.wide_button(tr("Manage Passwords…"), sel!(managePasswords:));
 
-    page.heading("Pages");
+    page.heading(tr("Pages"));
     // Another shell may have saved a value that is not in our list.
     let mut values = ZOOMS.to_vec();
     if !values.contains(&shared.zoom) {
@@ -391,8 +433,8 @@ unsafe fn build_settings(this: &Object, page: &mut Builder) {
         .iter()
         .map(|(a, b)| (a.as_str(), b.as_str()))
         .collect();
-    page.choice("zoom", "Default zoom", &zooms, &shared.zoom.to_string());
-    page.toggle("find_case", "Match case when finding", shared.find_case);
+    page.choice("zoom", tr("Default zoom"), &zooms, &shared.zoom.to_string());
+    page.toggle("find_case", tr("Match case when finding"), shared.find_case);
 
     build_storage(this, page);
 
@@ -400,19 +442,72 @@ unsafe fn build_settings(this: &Object, page: &mut Builder) {
     page.note(concat!("RustChrome ", env!("CARGO_PKG_VERSION")));
 }
 
+/// The anti-fingerprinting script, in the user's terms: what sites can see, what
+/// the choice changes, and what stops working.
+unsafe fn build_disguise(page: &mut Builder, fingerprint: Fingerprint, strict: bool) {
+    page.heading(tr("Recognising your Mac"));
+    page.note(tr(
+        "Even without cookies, a site can recognise you by details of your Mac, such as \
+         its graphics card, time zone and language. RustChrome can give sites made-up, \
+         common details instead.",
+    ));
+    let (value, effect) = match fingerprint {
+        Fingerprint::Private => (
+            "private",
+            tr(
+                "Normal tabs work as always. In private tabs, some sites show times in UTC \
+             or appear in English.",
+            ),
+        ),
+        Fingerprint::All => (
+            "all",
+            tr(
+                "In every tab, some sites show times in UTC or appear in English. Calendars \
+             and mail may show the wrong time.",
+            ),
+        ),
+        Fingerprint::Off => (
+            "off",
+            tr("Every site can see the real details, also in private tabs."),
+        ),
+    };
+    page.wide_choice(
+        "fingerprint",
+        tr("Give sites made-up details"),
+        &[
+            ("private", tr("Only in private tabs")),
+            ("all", tr("In all tabs")),
+            ("off", tr("Never")),
+        ],
+        value,
+    );
+    page.note(effect);
+    let switch = page.toggle("strict", tr("Also block 3D and video calls"), strict);
+    let usable = fingerprint != Fingerprint::Off;
+    let _: () = msg_send![switch, setEnabled: if usable { YES } else { NO }];
+    page.note(if usable {
+        tr(
+            "Both reveal details of your Mac and network (WebGL and WebRTC). In the tabs chosen \
+         above, 3D maps, games and calls stop working.",
+        )
+    } else {
+        tr("Has no effect while sites get the real details.")
+    });
+}
+
 /// What each profile's cache takes, with a button to empty it.
 unsafe fn build_storage(this: &Object, page: &mut Builder) {
     let state = &mut *shell(this);
     state.cache_rows.clear();
-    page.heading("Storage");
+    page.heading(tr("Storage"));
     if profiles::is_guest() {
-        page.note("Guests keep their cache in memory only.");
+        page.note(tr("Guests keep their cache in memory only."));
         return;
     }
-    page.note(
+    page.note(tr(
         "The cache holds copies of pages and images that make sites load faster. \
          Clearing it frees space and keeps you signed in.",
-    );
+    ));
     const BUTTON: f64 = 76.0;
     const SIZE: f64 = 70.0;
     let mut total = 0;
@@ -428,7 +523,7 @@ unsafe fn build_storage(this: &Object, page: &mut Builder) {
         let _: () = msg_send![amount, setAlignment: 2isize]; // right
         let colour: id = msg_send![class!(NSColor), secondaryLabelColor];
         let _: () = msg_send![amount, setTextColor: colour];
-        let title = if in_use { "In use" } else { "Clear" };
+        let title = if in_use { tr("In use") } else { tr("Clear") };
         let end = MARGIN + INNER - BUTTON;
         let button = page.button(title, sel!(clearCache:), end, BUTTON);
         let usable = !in_use && size.is_some_and(|size| size > 0);
@@ -437,12 +532,12 @@ unsafe fn build_storage(this: &Object, page: &mut Builder) {
         chrome::set_label(
             button,
             &if in_use {
-                format!(
+                say!(
                     "{} is open: clear its cache from its own window",
                     profile.name
                 )
             } else {
-                format!("Clear the cache of {}", profile.name)
+                say!("Clear the cache of {}", profile.name)
             },
         );
         page.y += 5.0; // centred on the button
@@ -454,7 +549,7 @@ unsafe fn build_storage(this: &Object, page: &mut Builder) {
     if state.cache_rows.len() > 1 {
         page.y += 4.0;
         page.wide_button(
-            &format!("Clear All Caches ({})", crate::disk::label(total)),
+            &say!("Clear All Caches ({})", crate::disk::label(total)),
             sel!(clearAllCaches:),
         );
     }
@@ -462,22 +557,24 @@ unsafe fn build_storage(this: &Object, page: &mut Builder) {
 
 unsafe fn build_passwords(this: &Object, page: &mut Builder) {
     page.y += 8.0;
-    page.wide_button("Back to Settings", sel!(openSettings:));
+    page.wide_button(tr("Back to Settings"), sel!(openSettings:));
     let logins = match keychain::list() {
         Ok(logins) => logins,
         Err(error) => {
-            page.note(&format!("The Keychain could not be read: {error}"));
+            page.note(&say!("The Keychain could not be read: {}", error));
             return;
         }
     };
     if logins.is_empty() {
-        page.note("No saved passwords. RustChrome offers to save one when you sign in to a site.");
+        page.note(tr(
+            "No saved passwords. RustChrome offers to save one when you sign in to a site.",
+        ));
     }
     for (index, login) in logins.iter().enumerate() {
         let host = text_label(&login.origin.to_string(), 13.0);
         let user = text_label(
             if login.user.is_empty() {
-                "No user name"
+                tr("No user name")
             } else {
                 &login.user
             },
@@ -494,8 +591,8 @@ unsafe fn build_passwords(this: &Object, page: &mut Builder) {
         page.add(user, MARGIN, INNER, 16.0);
         page.y += 20.0;
         let half = (INNER - 8.0) / 2.0;
-        let copy = page.button("Copy Password", sel!(copyLogin:), MARGIN, half);
-        let delete = page.button("Delete…", sel!(deleteLogin:), MARGIN + half + 8.0, half);
+        let copy = page.button(tr("Copy Password"), sel!(copyLogin:), MARGIN, half);
+        let delete = page.button(tr("Delete…"), sel!(deleteLogin:), MARGIN + half + 8.0, half);
         for button in [copy, delete] {
             let _: () = msg_send![button, setTag: index as isize];
         }
@@ -503,8 +600,8 @@ unsafe fn build_passwords(this: &Object, page: &mut Builder) {
     }
     let never = (*shell(this)).prefs.never_save.len();
     if never > 0 {
-        page.note(&format!("Never asked on {never} site(s)."));
-        page.wide_button("Ask Again on Those Sites", sel!(forgetNever:));
+        page.note(&say!("Sites where RustChrome does not ask: {}", never));
+        page.wide_button(tr("Ask Again on Those Sites"), sel!(forgetNever:));
     }
     (*shell(this)).listed = logins;
 }
@@ -531,14 +628,14 @@ pub fn page_class() -> &'static Class {
 pub unsafe fn install(content: id, controller: id) {
     let panel: id = msg_send![class!(NSView), alloc];
     let panel: id = msg_send![panel, initWithFrame: rect(0.0, 0.0, SETTINGS_WIDTH, 400.0)];
-    let title = text_label("Settings", 15.0);
+    let title = text_label("", 15.0);
     let font: id = msg_send![class!(NSFont), boldSystemFontOfSize: 15.0f64];
     let _: () = msg_send![title, setFont: font];
     let _: () = msg_send![title, setFrame: rect(MARGIN, 368.0, 220.0, 20.0)];
     let close = chrome::symbol_button(
         rect(SETTINGS_WIDTH - 40.0, 364.0, 28.0, 28.0),
         "xmark",
-        "Close Settings",
+        "",
         controller,
         sel!(closeSettings:),
     );
@@ -560,6 +657,7 @@ pub unsafe fn install(content: id, controller: id) {
     let _: () = msg_send![panel, setHidden: YES];
     (*controller).set_ivar("settingsPanel", panel);
     (*controller).set_ivar("settingsTitle", title);
+    (*controller).set_ivar("settingsCloseButton", close);
     (*controller).set_ivar("settingsScroll", scroll);
 }
 
@@ -617,10 +715,10 @@ pub extern "C" fn rebuild(this: &Object, _: Sel, _: id) {
         };
         let title = if kind == Panel::Passwords {
             build_passwords(this, &mut builder);
-            "Passwords"
+            tr("Passwords")
         } else {
             build_settings(this, &mut builder);
-            "Settings"
+            tr("Settings")
         };
         set_text(*this.get_ivar("settingsTitle"), title);
         let _: () = msg_send![page, setFrameSize: NSSize::new(SETTINGS_WIDTH, builder.y + 12.0)];
@@ -711,9 +809,9 @@ pub extern "C" fn delete_login(this: &Object, _: Sel, sender: id) {
             return;
         };
         if privacy::confirm(
-            &format!("Delete the password for {}?", login.origin.host),
-            "It is removed from your Keychain. This cannot be undone.",
-            "Delete",
+            &say!("Delete the password for {}?", login.origin.host),
+            tr("It is removed from your Keychain. This cannot be undone."),
+            tr("Delete"),
         ) {
             if let Err(error) = keychain::delete(&login) {
                 report_error("Could not delete the password", &error);

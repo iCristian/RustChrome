@@ -1,5 +1,7 @@
 use url::Url;
 
+use crate::language::{say, tr};
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Status {
     Choosing,
@@ -34,7 +36,7 @@ impl Tracker {
         self.entries.push(Download {
             token: self.next_token,
             handle: Some(handle),
-            name: "Download".into(),
+            name: tr("Download").into(),
             private,
             status: Status::Choosing,
         });
@@ -77,22 +79,22 @@ impl Tracker {
 
 pub fn label(entry: &Download, completed: i64, total: i64, indeterminate: bool) -> String {
     let name = if entry.private {
-        "Private download"
+        tr("Private download")
     } else {
         &entry.name
     };
     let status = match entry.status {
-        Status::Choosing => "Choose destination".to_owned(),
+        Status::Choosing => tr("Choose destination").to_owned(),
         Status::Active if !indeterminate && total > 0 => {
             let percent = (completed.max(0) as f64 / total as f64 * 100.0).clamp(0.0, 100.0);
-            format!("{percent:.0}% — Cancel")
+            say!("{}% — Cancel", format!("{percent:.0}"))
         }
-        Status::Active if completed >= 0 => format!("{completed} bytes — Cancel"),
-        Status::Active => "In progress — Cancel".to_owned(),
-        Status::Cancelling => "Cancelling".to_owned(),
-        Status::Cancelled => "Cancelled".to_owned(),
-        Status::Completed => "Completed".to_owned(),
-        Status::Failed => "Failed".to_owned(),
+        Status::Active if completed >= 0 => say!("{} bytes — Cancel", completed),
+        Status::Active => tr("In progress — Cancel").to_owned(),
+        Status::Cancelling => tr("Cancelling").to_owned(),
+        Status::Cancelled => tr("Cancelled").to_owned(),
+        Status::Completed => tr("Completed").to_owned(),
+        Status::Failed => tr("Failed").to_owned(),
     };
     format!("{name} — {status}")
 }
@@ -102,7 +104,7 @@ pub fn ensure_new_destination(path: &std::path::Path) -> std::io::Result<()> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Ok(_) => Err(std::io::Error::new(
             std::io::ErrorKind::AlreadyExists,
-            "Choose a new filename; existing files are not overwritten.",
+            tr("Choose a new filename; existing files are not overwritten."),
         )),
         Err(error) => Err(error),
     }

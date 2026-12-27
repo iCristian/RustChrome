@@ -14,6 +14,7 @@ use objc::{class, msg_send, sel, sel_impl};
 use rc_core::features::SessionState;
 use rc_core::privacy::SessionSeed;
 
+use crate::language::{say, tr};
 use crate::mac_prefs::{Appearance, MacPrefs};
 
 mod cache;
@@ -22,6 +23,7 @@ mod dialogs;
 mod favicons;
 mod glass;
 mod keychain;
+mod languages;
 mod passwords;
 mod privacy;
 mod profiles;
@@ -109,6 +111,8 @@ struct Shell {
     prefs: MacPrefs,
     show_favourites: bool,
     full_screen: bool,
+    /// The part of the window where the page is not under a bar.
+    page_area: NSRect,
     /// The tab that follows the pointer, or nil.
     dragged_tab: id,
     /// The selected tab, number of tabs and width that the tab bar last scrolled to.
@@ -185,10 +189,10 @@ unsafe fn navigate(view: id, url: &str) {
     let _: id = msg_send![view, loadRequest: request];
 }
 
-unsafe fn report_error(context: &str, error: &dyn std::fmt::Display) {
+unsafe fn report_error(context: &'static str, error: &dyn std::fmt::Display) {
     eprintln!("RustChrome: {context}: {error}");
     let alert: id = msg_send![class!(NSAlert), new];
-    let title = string(context);
+    let title = string(tr(context));
     let details = string(&error.to_string());
     let _: () = msg_send![alert, setMessageText: title];
     let _: () = msg_send![alert, setInformativeText: details];
@@ -594,9 +598,9 @@ unsafe fn set_tab_label(this: &Object, item: id, view: id) {
                 .map(|url| crate::navigation::display(&url))
                 .filter(|host| !host.is_empty())
         })
-        .unwrap_or_else(|| "New Tab".into());
+        .unwrap_or_else(|| tr("New Tab").into());
     let label = string(&if is_private(view) && !profiles::is_guest() {
-        format!("Private: {title}")
+        say!("Private: {}", title)
     } else {
         title
     });
@@ -762,7 +766,10 @@ extern "C" fn print_page(this: &Object, _: Sel, _: id) {
         let info: id = msg_send![class!(NSPrintInfo), sharedPrintInfo];
         let operation: id = msg_send![view, printOperationWithPrintInfo: info];
         if operation == nil {
-            report_error("Could not print", &"WebKit did not provide a print job.");
+            report_error(
+                "Could not print",
+                &tr("WebKit did not provide a print job."),
+            );
             return;
         }
         // WebKit prints blank pages unless its print view has a size.
@@ -812,7 +819,7 @@ extern "C" fn toggle_bookmark(this: &Object, _: Sel, _: id) {
         if is_private(active_view(this)) {
             report_error(
                 "Bookmarks unavailable",
-                &"Bookmarks cannot be saved from private tabs.",
+                &tr("Bookmarks cannot be saved from private tabs."),
             );
             return;
         }
@@ -844,7 +851,7 @@ extern "C" fn open_saved(this: &Object, _: Sel, sender: id) {
         if is_private(active_view(this)) {
             report_error(
                 "Saved pages unavailable",
-                &"Switch to a normal tab to open saved pages.",
+                &tr("Switch to a normal tab to open saved pages."),
             );
             return;
         }
@@ -852,7 +859,7 @@ extern "C" fn open_saved(this: &Object, _: Sel, sender: id) {
         if let Some(url) = text(value).filter(|url| crate::navigation::is_web(url)) {
             load(this, active_view(this), &url);
         } else {
-            report_error("Could not open saved page", &"Unsupported URL");
+            report_error("Could not open saved page", &tr("Unsupported URL"));
         }
     }
 }
@@ -862,15 +869,15 @@ extern "C" fn clear_history(this: &Object, _: Sel, _: id) {
         if is_private(active_view(this)) {
             report_error(
                 "History unavailable",
-                &"Switch to a normal tab to clear history.",
+                &tr("Switch to a normal tab to clear history."),
             );
             return;
         }
         let alert: id = msg_send![class!(NSAlert), new];
-        let title = string("Clear browsing history?");
-        let details = string("This removes saved history, not cookies or bookmarks. New visits will still be recorded.");
-        let confirm = string("Clear History");
-        let cancel = string("Cancel");
+        let title = string(tr("Clear browsing history?"));
+        let details = string(tr("This removes saved history, not cookies or bookmarks. New visits will still be recorded."));
+        let confirm = string(tr("Clear History"));
+        let cancel = string(tr("Cancel"));
         let _: () = msg_send![alert, setMessageText: title];
         let _: () = msg_send![alert, setInformativeText: details];
         let _: id = msg_send![alert, addButtonWithTitle: cancel];
@@ -1215,7 +1222,7 @@ extern "C" fn download_destination(
                 if result != 0 {
                     report_error(
                         "Could not choose download destination",
-                        &"The save dialog failed.",
+                        &tr("The save dialog failed."),
                     );
                 }
                 (*tracker).finish(download as usize, crate::downloads::Status::Cancelled);
@@ -1228,7 +1235,7 @@ extern "C" fn download_destination(
             let Some(path) = text(path) else {
                 report_error(
                     "Could not download",
-                    &"The selected destination is invalid.",
+                    &tr("The selected destination is invalid."),
                 );
                 continue;
             };
@@ -1296,7 +1303,7 @@ extern "C" fn download_failed(this: &Object, _: Sel, download: id, error: id, _:
             }
             report_error(
                 "Download failed",
-                &text(description).unwrap_or_else(|| "Unknown error".into()),
+                &text(description).unwrap_or_else(|| tr("Unknown error").into()),
             );
         }
         let downloads: id = *this.get_ivar("downloads");
@@ -1402,7 +1409,7 @@ extern "C" fn failed_to_open(this: &Object, _: Sel, view: id, _: id, error: id) 
             return;
         }
         let description: id = msg_send![error, localizedDescription];
-        let reason = text(description).unwrap_or_else(|| "Unknown error".into());
+        let reason = text(description).unwrap_or_else(|| tr("Unknown error").into());
         let info: id = msg_send![error, userInfo];
         let key = string("NSErrorFailingURLKey");
         let url: id = msg_send![info, objectForKey: key];
@@ -1433,7 +1440,7 @@ extern "C" fn failed(_: &Object, _: Sel, _: id, _: id, error: id) {
 extern "C" fn page_crashed(this: &Object, _: Sel, view: id) {
     unsafe {
         if let Some(url) = shown_url(this, view) {
-            show_error(this, view, url, "The page stopped unexpectedly.");
+            show_error(this, view, url, tr("The page stopped unexpectedly."));
         }
     }
 }
@@ -1539,7 +1546,7 @@ extern "C" fn update_resources(this: &Object, _: Sel, _: id) {
             Ok(usage) => crate::resources::label(&usage, helpers.is_some()),
             Err(error) => {
                 eprintln!("RustChrome: resource sample failed: {error}");
-                "Resource usage is unavailable".to_owned()
+                tr("Resource usage is unavailable").to_owned()
             }
         };
         set_text(*this.get_ivar("resourceLabel"), &message);
@@ -1800,6 +1807,7 @@ pub fn run() -> Result<(), String> {
         return Ok(());
     }
     let prefs = crate::mac_prefs::load();
+    unsafe { languages::apply(prefs.language) };
     let start_url = match std::env::var("RUSTCHROME_START_URL") {
         Ok(input) => crate::navigation::address(&input, &rc_core::store::Prefs::load().engine)
             .ok_or_else(|| "RUSTCHROME_START_URL is empty or unsupported".to_string())?,
@@ -1851,6 +1859,7 @@ pub fn run() -> Result<(), String> {
             prefs,
             show_favourites: rc_core::store::Prefs::load().show_bookmarks,
             full_screen: false,
+            page_area: chrome::rect(0.0, 0.0, 0.0, 0.0),
             dragged_tab: nil,
             scrolled_to: (-1, 0, 0.0),
             icons: HashMap::new(),
@@ -1876,7 +1885,7 @@ pub fn run() -> Result<(), String> {
         if (*shell(&*controller)).prefs.appearance != Appearance::System {
             settings::apply_appearance(&*controller);
         }
-        chrome::install(app, window, content, controller);
+        chrome::install(window, content, controller);
         privacy::rebuild(&*controller);
         update_resources(&*controller, sel!(updateResources:), nil);
         let timer: id = msg_send![class!(NSTimer), timerWithTimeInterval: 0.3f64

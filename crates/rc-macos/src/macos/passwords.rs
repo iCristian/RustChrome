@@ -170,9 +170,9 @@ unsafe fn show_offer(this: &Object, login: Login, password: String, known: bool)
     let content: id = msg_send![content, initWithFrame: rect(0.0, 0.0, 340.0, 138.0)];
     let title = text_label(
         if known {
-            "Update saved password?"
+            tr("Update saved password?")
         } else {
-            "Save password?"
+            tr("Save password?")
         },
         14.0,
     );
@@ -186,7 +186,7 @@ unsafe fn show_offer(this: &Object, login: Login, password: String, known: bool)
     let field: id = msg_send![class!(NSTextField), alloc];
     let field: id = msg_send![field, initWithFrame: rect(16.0, 54.0, 308.0, 24.0)];
     set_text(field, &login.user);
-    let placeholder = string("User name");
+    let placeholder = string(tr("User name"));
     let _: () = msg_send![field, setPlaceholderString: placeholder];
     let _: () = msg_send![field, setAccessibilityLabel: placeholder];
     let _: () = msg_send![placeholder, release];
@@ -195,9 +195,12 @@ unsafe fn show_offer(this: &Object, login: Login, password: String, known: bool)
     }
     let _: () = msg_send![field, release];
     for (index, (label, action)) in [
-        ("Never", sel!(neverSavePassword:)),
-        ("Not Now", sel!(dismissPassword:)),
-        (if known { "Update" } else { "Save" }, sel!(savePassword:)),
+        (tr("Never"), sel!(neverSavePassword:)),
+        (tr("Not Now"), sel!(dismissPassword:)),
+        (
+            if known { tr("Update") } else { tr("Save") },
+            sel!(savePassword:),
+        ),
     ]
     .into_iter()
     .enumerate()
@@ -349,7 +352,7 @@ pub extern "C" fn show_logins(this: &Object, _: Sel, sender: id) {
         let menu: id = msg_send![class!(NSMenu), new];
         for (index, login) in page_logins(this, active_view(this)).iter().enumerate() {
             let name = if login.user.is_empty() {
-                "Password without a user name"
+                tr("Password without a user name")
             } else {
                 &login.user
             };
@@ -359,7 +362,7 @@ pub extern "C" fn show_logins(this: &Object, _: Sel, sender: id) {
         chrome::separator(menu);
         chrome::menu_item(
             menu,
-            "Manage Passwords…",
+            tr("Manage Passwords…"),
             "",
             0,
             sel!(managePasswords:),
@@ -379,7 +382,7 @@ pub extern "C" fn fill_login(this: &Object, _: Sel, sender: id) {
             return;
         };
         let controller = this as *const Object as id;
-        let reason = format!("fill your password for {}", login.origin.host);
+        let reason = say!("fill your password for {}", login.origin.host);
         authenticate(&reason, move || {
             let this = &*controller;
             // Time has passed. The tab may be gone, so compare it before using it.
@@ -421,9 +424,9 @@ unsafe fn fill(this: &Object, view: id, login: Login, password: &str) {
         let answer = if is_text == YES { text(result) } else { None };
         let problem = match answer.as_deref() {
             Some("ok" | "name") => return,
-            Some("none") => "There is no sign-in form on this page.",
-            Some("insecure") => "This form would send your password without encryption.",
-            _ => "The page changed before the password could be filled.",
+            Some("none") => tr("There is no sign-in form on this page."),
+            Some("insecure") => tr("This form would send your password without encryption."),
+            _ => tr("The page changed before the password could be filled."),
         };
         report_error("Password not filled", &problem);
     })
@@ -442,7 +445,7 @@ const CLIPBOARD_SECONDS: f64 = 60.0;
 /// keep it, other devices do not receive it, and it is cleared after a minute.
 pub unsafe fn copy(this: &Object, login: Login) {
     let controller = this as *const Object as id;
-    let reason = format!("copy your password for {}", login.origin.host);
+    let reason = say!("copy your password for {}", login.origin.host);
     authenticate(&reason, move || {
         let password = match keychain::password(&login) {
             Ok(password) => password,

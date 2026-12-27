@@ -176,17 +176,17 @@ pub extern "C" fn show_site_menu(this: &Object, _: Sel, sender: id) {
         empty_menu_item(
             menu,
             if (*tab_state(this, view)).failed_url.is_some() {
-                "This page did not load"
+                tr("This page did not load")
             } else if !url.starts_with("https:") {
-                "Not secure: others on the network can read this page"
+                tr("Not secure: others on the network can read this page")
             } else if all_secure == YES {
-                "Connection is encrypted"
+                tr("Connection is encrypted")
             } else {
-                "Encrypted, but some content on the page is not"
+                tr("Encrypted, but some content on the page is not")
             },
         );
         if (*shell(this)).rules_error.is_some() {
-            empty_menu_item(menu, "Blocking is not working: see Settings");
+            empty_menu_item(menu, tr("Blocking is not working: see Settings"));
         }
         chrome::separator(menu);
         let prefs = Prefs::load();
@@ -196,7 +196,7 @@ pub extern "C" fn show_site_menu(this: &Object, _: Sel, sender: id) {
         let on = rc_core::filter::shield_enabled(&rc_core::filter::load_shields(), &host, true);
         let shield = chrome::menu_item(
             menu,
-            &format!("Block Trackers on {host}"),
+            &say!("Block Trackers on {}", host),
             "",
             0,
             sel!(toggleShield:),
@@ -208,7 +208,7 @@ pub extern "C" fn show_site_menu(this: &Object, _: Sel, sender: id) {
         let _: () = msg_send![shield, setEnabled: if allowed { YES } else { NO }];
         chrome::menu_item(
             menu,
-            &format!("Clear Cookies and Data of {host}…"),
+            &say!("Clear Cookies and Data of {}…", host),
             "",
             0,
             sel!(clearSiteData:),
@@ -217,7 +217,7 @@ pub extern "C" fn show_site_menu(this: &Object, _: Sel, sender: id) {
         chrome::separator(menu);
         chrome::menu_item(
             menu,
-            "Privacy Settings…",
+            tr("Privacy Settings…"),
             "",
             0,
             sel!(openSettings:),
@@ -257,7 +257,7 @@ pub unsafe fn ask(title: &str, details: &str, action: &str, accessory: id) -> bo
     let _: () = msg_send![alert, setInformativeText: details];
     let _: () = msg_send![title, release];
     let _: () = msg_send![details, release];
-    for label in ["Cancel", action] {
+    for label in [tr("Cancel"), action] {
         let label = string(label);
         let _: id = msg_send![alert, addButtonWithTitle: label];
         let _: () = msg_send![label, release];
@@ -281,9 +281,9 @@ pub extern "C" fn clear_site_data(this: &Object, _: Sel, _: id) {
             return;
         };
         if !confirm(
-            &format!("Clear cookies and data of {host}?"),
-            "You will be signed out of this site. Related subdomains are included.",
-            "Clear",
+            &say!("Clear cookies and data of {}?", host),
+            tr("You will be signed out of this site. Related subdomains are included."),
+            tr("Clear"),
         ) {
             return;
         }
@@ -357,9 +357,9 @@ pub extern "C" fn clear_browsing_data(this: &Object, _: Sel, _: id) {
         let choices: id = msg_send![choices, initWithFrame: chrome::rect(0.0, 0.0, 280.0, 72.0)];
         let mut boxes = [nil; 3];
         for (index, (label, checked)) in [
-            ("Browsing history", true),
-            ("Cookies and site data (signs you out)", true),
-            ("Cached images and files", true),
+            (tr("Browsing history"), true),
+            (tr("Cookies and site data (signs you out)"), true),
+            (tr("Cached images and files"), true),
         ]
         .into_iter()
         .enumerate()
@@ -375,9 +375,9 @@ pub extern "C" fn clear_browsing_data(this: &Object, _: Sel, _: id) {
             boxes[index] = button;
         }
         let confirmed = ask(
-            "Clear browsing data?",
-            "Bookmarks, downloads and saved passwords are kept.",
-            "Clear Data",
+            tr("Clear browsing data?"),
+            tr("Bookmarks, downloads and saved passwords are kept."),
+            tr("Clear Data"),
             choices,
         );
         let checked = boxes.map(|button| {

@@ -68,7 +68,7 @@ pub fn display(url: &str) -> String {
     if parsed.scheme() == "https" {
         host
     } else {
-        format!("Not Secure — {host}")
+        crate::language::say!("Not Secure — {}", host)
     }
 }
 
