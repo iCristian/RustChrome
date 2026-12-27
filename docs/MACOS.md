@@ -85,8 +85,10 @@ check only by hand. Guest windows never check by themselves.
 * After an update, macOS may ask again whether RustChrome may use a
   [saved password](#passwords).
 
-**No macOS version has been published yet**, so for now the check finds nothing. The bare
-binary cannot replace itself; it opens the releases page instead.
+Builds made before 0.3.1 may not have this feature. If **Version and updates** is missing from
+Settings, replace the app once by hand with the one from the
+[releases page](https://github.com/iCristian/RustChrome/releases). The bare binary cannot
+replace itself; it opens that page instead.
 
 ### Language
 
@@ -419,6 +421,7 @@ Installed copies look at the releases of the repository named by `REPOSITORY` in
    ```
 
 3. Create a GitHub release and attach the ZIP and its `.zip.sig`, without renaming them.
+   The tag must be the version, such as `v0.3.1`.
 
 Drafts, pre-releases, and releases without both files are ignored. A copy takes the package for
 its own processor, or the universal one.

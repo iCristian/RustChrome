@@ -367,16 +367,23 @@ jobs:
           rustc --edition 2021 scripts/package-macos.rs -o target/package-macos
           ./target/package-macos target/macos-distribution --universal
 
+      # The macOS app has a version of its own.
+      - name: Read the app's version
+        run: |
+          APP=target/macos-distribution/RustChrome.app
+          VERSION="$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")"
+          echo "MACOS_VERSION=$VERSION" >> "$GITHUB_ENV"
+
       - name: Verify checksums
         working-directory: target/macos-distribution
         run: |
-          shasum -a 256 -c "RustChrome-${VERSION}-macos-universal.zip.sha256"
-          shasum -a 256 -c "RustChrome-${VERSION}-macos-universal.dmg.sha256"
+          shasum -a 256 -c "RustChrome-${MACOS_VERSION}-macos-universal.zip.sha256"
+          shasum -a 256 -c "RustChrome-${MACOS_VERSION}-macos-universal.dmg.sha256"
 
       - name: Mount and verify the DMG
         run: |
           set -euo pipefail
-          DMG="target/macos-distribution/RustChrome-${VERSION}-macos-universal.dmg"
+          DMG="target/macos-distribution/RustChrome-${MACOS_VERSION}-macos-universal.dmg"
           MOUNT="$(mktemp -d)"
           hdiutil verify "$DMG"
           hdiutil attach "$DMG" -readonly -nobrowse -mountpoint "$MOUNT"

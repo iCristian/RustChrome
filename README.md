@@ -148,8 +148,11 @@ panel beside the page.
 > history to disk** until you clear it. The fingerprint protection runs only in private tabs
 > unless you turn it on everywhere. The code has had no outside security review.
 
-There is no download yet, so build it yourself. You need Rust and the Xcode
-command-line tools:
+For Apple silicon, download the DMG from the
+[macOS releases](https://github.com/iCristian/RustChrome/releases). It is not signed with a
+Developer ID, so **Gatekeeper blocks it at first**: after trying to open it, allow it under
+**System Settings > Privacy & Security**. To avoid that, or on an Intel Mac, build it
+yourself with Rust and the Xcode command-line tools:
 
 ```bash
 mkdir -p target
@@ -157,9 +160,6 @@ rustc --edition 2021 scripts/package-macos.rs -o target/package-macos
 ./target/package-macos target/macos-distribution
 open target/macos-distribution/RustChrome.app
 ```
-
-The app is not signed with a Developer ID or notarized. It opens on the Mac that built
-it, but **Gatekeeper blocks it on other Macs**.
 
 If you used an earlier build, note that the shortcuts Cmd+Shift+P, N, I, O, B and F
 have changed. Cmd+Shift+N now opens a private tab.

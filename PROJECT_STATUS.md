@@ -29,8 +29,8 @@ updated when reality changes, not when opinions do.
   `crates/rc-windows`, `crates/rc-macos`.
 * `src/main.rs` — Linux shell (GTK3 + WebKitGTK).
 * `crates/rc-windows/` — Windows shell (Win32 + WebView2).
-* `crates/rc-macos/` — experimental macOS shell (AppKit + WKWebView). Built from source
-  only; not in the 0.3.0 release. See `docs/MACOS.md`.
+* `crates/rc-macos/` — experimental macOS shell (AppKit + WKWebView). It has its own
+  version, 0.3.1, and is not in the 0.3.0 release. See `docs/MACOS.md`.
 * `crates/rc-core/` — shared core, no GUI deps, 57 tests (11 more shell tests in
   `src/main.rs`).
 
@@ -109,7 +109,7 @@ macOS:
 
 10. Blocking covers host rules only (TECHNICAL_DEBT #12). The password code has had no
     outside review (#17).
-11. No signed or notarized build, no CI result yet, and no release for the updater to find.
+11. No signed or notarized build, and no CI result yet.
 12. The `block` and `objc` crates are unmaintained (TECHNICAL_DEBT #13).
 
 ## Non-goals (deliberate)
