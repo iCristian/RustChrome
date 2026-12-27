@@ -584,8 +584,8 @@ The self-test does not cover these. Use test data, not your own profile.
   as a disk error, can appear in another language.
 * **Missing features.** Address suggestions, custom search engines, userscripts, more than one
   window, moving tabs between windows, and session restore.
-* **Distribution.** No signed or notarized build exists. No release for macOS exists either, so
-  updating from GitHub has only been tested against a local server.
+* **Distribution.** No signed or notarized build exists. The published app is for
+  Apple silicon only.
 * **Testing.** CI has not run on macOS yet. VoiceOver, long sessions, older macOS
   versions, Intel Macs and a range of real websites have not been tested systematically.
   There has been no independent security review.

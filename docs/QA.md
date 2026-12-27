@@ -95,8 +95,9 @@ blocking, cookies, passwords, profiles, updates from a local server, both langua
 clearing on quit. Touch ID, full screen, printing and
 VoiceOver need a person.
 
-Not exercised: a Developer ID signature, notarization, a local universal build, and an update
-from a real GitHub release. Other gaps are listed in [MACOS.md](MACOS.md#known-gaps).
+An update from the real 0.3.1 release, from download to restart, was checked by hand once.
+
+Not exercised: a Developer ID signature, notarization and a local universal build. Other gaps are listed in [MACOS.md](MACOS.md#known-gaps).
 
 Changed in `rc-core`, which every shell shares, while working on macOS:
 
